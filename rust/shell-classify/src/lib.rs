@@ -533,6 +533,12 @@ fn piped_into_interpreter(node: Node, src: &[u8]) -> bool {
     let mut cursor = node.walk();
     let names: Vec<String> = node
         .named_children(&mut cursor)
+        // `curl … 2>/dev/null | sh`: a member with a redirect is a
+        // `redirected_statement` around the command.
+        .map(|c| match c.kind() {
+            "redirected_statement" => c.child_by_field_name("body").unwrap_or(c),
+            _ => c,
+        })
         .filter(|c| c.kind() == "command")
         .filter_map(|c| command_name(c, src))
         .collect();
