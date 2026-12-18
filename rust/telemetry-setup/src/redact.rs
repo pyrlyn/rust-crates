@@ -74,10 +74,11 @@ impl Redactor {
             alternatives.push(pattern);
         }
         let value = format!("(?i)(?:(?:{}))", alternatives.join(")|(?:"));
-        // `name=value` or `name: value` where the name looks secret; the value is quoted, an
-        // auth scheme with its credential (`Basic dXNl…`), or one token.
+        // `name=value` or `name: value` where the name looks secret, with the closing quote of a
+        // quoted name (`"password":`, also escaped) counted into the separator; the value is
+        // quoted, an auth scheme with its credential (`Basic dXNl…`), or one token.
         let pair = format!(
-            r#"(?i)\b([\w.-]*(?:{})[\w.-]*)(\s*[=:]\s*)("(?:[^"\\]|\\.)*"|'[^']*'|(?:{})\s+[^\s,;}}]+|[^\s,;}}]+)"#,
+            r#"(?i)\b([\w.-]*(?:{})[\w.-]*)(\\?["']?\s*[=:]\s*)("(?:[^"\\]|\\.)*"|'[^']*'|(?:{})\s+[^\s,;}}]+|[^\s,;}}]+)"#,
             SECRET_NAME_PARTS.join("|"),
             AUTH_SCHEMES.join("|")
         );

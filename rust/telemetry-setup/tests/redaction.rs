@@ -85,6 +85,21 @@ fn auth_schemes_other_than_bearer_lose_the_credential_too() {
 }
 
 #[test]
+fn a_quoted_secret_name_is_still_a_secret_name() {
+    assert_eq!(
+        scrub_text(r#"body={"user":"a","password":"hunter2","n":1}"#),
+        r#"body={"user":"a","password":[REDACTED],"n":1}"#
+    );
+    assert_eq!(
+        scrub_text("sent {'api_key': 'abc 123'} ok"),
+        "sent {'api_key': [REDACTED]} ok"
+    );
+    // Inside a JSON log line the request body is one string field.
+    let line = scrub_line(r#"{"message":"body={\"password\":\"hunter2\"}"}"#);
+    assert!(!line.contains("hunter2"), "{line}");
+}
+
+#[test]
 fn scrubbing_is_idempotent() {
     let once = scrub_text("password=hunter2 Bearer abcdef0123456789").into_owned();
     assert_eq!(scrub_text(&once), once);
