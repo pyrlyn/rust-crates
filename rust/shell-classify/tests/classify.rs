@@ -207,3 +207,26 @@ fn nested_code_strings_stop_after_the_depth_cap() {
     assert!(classify(line) >= Risk::Exec);
     assert!(segments(line).opaque);
 }
+
+#[test]
+fn words_after_a_redirect_still_belong_to_the_command() {
+    // tree-sitter-bash parses a word after a redirect target as one more
+    // target; bash passes it to the command.
+    for (line, risk, command) in [
+        ("find . >/dev/null -delete", Risk::Exec, "find . -delete"),
+        ("rm 2>/dev/null -rf /", Risk::Destructive, "rm -rf /"),
+        (
+            "git 2>/dev/null push --force",
+            Risk::Destructive,
+            "git push --force",
+        ),
+        ("ls 2>/dev/null -la", Risk::Exec, "ls -la"),
+    ] {
+        assert_eq!(classify(line), risk, "{line}");
+        let s = segments(line);
+        assert!(s.opaque, "{line}");
+        assert!(s.commands.iter().any(|c| c == command), "{line}: {s:?}");
+    }
+    assert_eq!(classify("ls 2>/dev/null"), Risk::ReadOnly);
+    assert!(!segments("ls 2>/dev/null").opaque);
+}

@@ -245,6 +245,26 @@ fn walk(node: Node, src: &[u8], scan: &mut Scan) {
             }
         }
         "pipeline" if piped_into_interpreter(node, src) => bump(risk, Risk::Destructive),
+        // `find . >/dev/null -delete`: the grammar parses every word after a
+        // redirect as one more destination of it, yet bash hands them to
+        // the command. Rate the command with those words put back, show
+        // deny/ask rules that line, and keep allow rules off it.
+        "redirected_statement" => {
+            let extra = words_after_redirect(node, src);
+            if let (false, Some(body)) = (extra.is_empty(), node.child_by_field_name("body"))
+                && body.kind() == "command"
+            {
+                let mut words: Vec<String> =
+                    arg_nodes(body).iter().map(|n| text(*n, src)).collect();
+                words.extend(extra);
+                bump(risk, command_risk(&words).max(Risk::Exec));
+                scan.segments.opaque = true;
+                scan.segments.commands.push(words.join(" "));
+            } else if !extra.is_empty() {
+                bump(risk, Risk::Exec);
+                scan.segments.opaque = true;
+            }
+        }
         "file_redirect" => {
             let r = redirect_risk(node, src);
             bump(risk, r);
@@ -518,6 +538,26 @@ fn piped_into_interpreter(node: Node, src: &[u8]) -> bool {
                 .iter()
                 .any(|n| INTERPRETERS.contains(&n.as_str()))
         })
+}
+
+/// The words a `redirected_statement` carries after a redirect target: the
+/// second and later `destination` children of each `file_redirect`.
+fn words_after_redirect(node: Node, src: &[u8]) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut cursor = node.walk();
+    for redirect in node.children_by_field_name("redirect", &mut cursor) {
+        if redirect.kind() != "file_redirect" {
+            continue;
+        }
+        let mut inner = redirect.walk();
+        out.extend(
+            redirect
+                .children_by_field_name("destination", &mut inner)
+                .skip(1)
+                .map(|d| text(d, src)),
+        );
+    }
+    out
 }
 
 fn redirect_risk(node: Node, src: &[u8]) -> Risk {
