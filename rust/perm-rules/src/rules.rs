@@ -161,7 +161,10 @@ impl Rule {
             Subject::Domain(d) => {
                 host(subject).is_some_and(|h| h == *d || h.ends_with(&format!(".{d}")))
             }
-            Subject::Path(globs) => globs.iter().any(|g| g.is_match(subject)),
+            Subject::Path(globs) => {
+                let subject = lexical(subject);
+                globs.iter().any(|g| g.is_match(&subject))
+            }
         }
     }
 
@@ -210,6 +213,32 @@ fn path_globs(pattern: &str, home: Option<&Path>, cwd: &Path) -> Result<Vec<Glob
                 .map_err(|e| e.to_string())
         })
         .collect()
+}
+
+/// `path` as the OS would resolve it, short of following links: `.` and
+/// empty components dropped, each `..` folded into the name before it. A
+/// path rule matches this, so `src/../../etc/passwd` is not under `src/`
+/// and `~/x/../.ssh/id_rsa` is under `~/.ssh/`. A `..` that climbs out of a
+/// relative path is kept, and none is left above `/`.
+fn lexical(path: &str) -> String {
+    let absolute = path.starts_with('/');
+    let mut parts: Vec<&str> = Vec::new();
+    for part in path.split('/') {
+        match part {
+            "" | "." => {}
+            ".." if parts.last().is_some_and(|p| *p != "..") => {
+                parts.pop();
+            }
+            ".." if absolute => {}
+            _ => parts.push(part),
+        }
+    }
+    let joined = parts.join("/");
+    if absolute {
+        format!("/{joined}")
+    } else {
+        joined
+    }
 }
 
 fn host(url: &str) -> Option<String> {
@@ -272,6 +301,28 @@ mod tests {
         let g = Grammar::default();
         assert!(Rule::parse("Bash(", &g, None, &PathBuf::from("/")).is_err());
         assert!(Rule::parse("", &g, None, &PathBuf::from("/")).is_err());
+    }
+
+    #[test]
+    fn path_rules_match_the_path_the_os_would_open() {
+        // `..` and `.` are resolved before the glob sees the path.
+        for outside in [
+            "src/../../etc/passwd",
+            "/repo/src/../../home/u/.ssh/authorized_keys",
+            "src/../secrets.env",
+        ] {
+            assert!(!hit("Edit(src/**)", "edit", outside), "{outside}");
+        }
+        for inside in [
+            "/home/u/x/../.ssh/id_rsa",
+            "/home/u/./.ssh/id_rsa",
+            "//home/u/.ssh/id_rsa",
+            "/home/u/.ssh/keys/../id_rsa",
+        ] {
+            assert!(hit("Read(~/.ssh/**)", "read", inside), "{inside}");
+        }
+        assert!(hit("Edit(src/**)", "edit", "src/a/../b.rs"));
+        assert!(hit("Edit(src/**)", "edit", "./src/a.rs"));
     }
 
     #[test]
