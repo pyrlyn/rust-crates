@@ -100,6 +100,22 @@ fn a_quoted_secret_name_is_still_a_secret_name() {
 }
 
 #[test]
+fn a_cookie_header_loses_every_pair() {
+    for line in [
+        "Cookie: theme=dark; sessionid=s3cr3tvalue",
+        "set-cookie: sessionid=s3cr3tvalue; Path=/; HttpOnly",
+        "request headers cookie=theme=dark; sessionid=s3cr3tvalue",
+    ] {
+        let masked = scrub_text(line);
+        assert!(!masked.contains("s3cr3tvalue"), "{masked}");
+    }
+    assert_eq!(
+        scrub_text("Cookie: theme=dark; sessionid=s3cr3tvalue"),
+        "Cookie: [REDACTED]"
+    );
+}
+
+#[test]
 fn scrubbing_is_idempotent() {
     let once = scrub_text("password=hunter2 Bearer abcdef0123456789").into_owned();
     assert_eq!(scrub_text(&once), once);
