@@ -118,6 +118,10 @@ const READ_ONLY: &[&str] = &[
     "seq",
     "expr",
 ];
+/// `find` primaries that delete, run a program or write a file.
+const FIND_ACTIONS: &[&str] = &[
+    "-delete", "-exec", "-execdir", "-ok", "-okdir", "-fprint", "-fprint0", "-fprintf", "-fls",
+];
 /// Prefix commands whose risk is that of the command they run — the fixed
 /// set Claude Code strips before matching a Bash rule (`timeout`, `time`,
 /// `nice`, `nohup`, `stdbuf`, the builtins `command`/`builtin`, zsh's
@@ -486,7 +490,7 @@ fn named_risk(words: &[String]) -> Risk {
             _ => Risk::Exec,
         },
         "npm" | "pnpm" | "yarn" if args == ["test"] || args == ["run", "test"] => Risk::ReadOnly,
-        "find" if has("-delete") || has("-exec") || has("-execdir") || has("-ok") => Risk::Exec,
+        "find" if FIND_ACTIONS.iter().any(|flag| has(flag)) => Risk::Exec,
         "find" => Risk::ReadOnly,
         n if READ_ONLY.contains(&n) => Risk::ReadOnly,
         _ => Risk::Exec,

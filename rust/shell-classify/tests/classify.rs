@@ -324,3 +324,17 @@ fn a_command_given_by_path_is_not_read_only() {
     assert_eq!(classify("./rm -rf x"), Risk::Destructive);
     assert_eq!(classify("ls ./src"), Risk::ReadOnly);
 }
+
+#[test]
+fn find_primaries_that_write_or_run_are_not_read_only() {
+    for line in [
+        "find . -fprint out.txt",
+        "find . -fprint0 out.txt",
+        "find . -fprintf out.txt '%p'",
+        "find . -fls out.txt",
+        "find . -okdir rm {} +",
+    ] {
+        assert_eq!(classify(line), Risk::Exec, "{line}");
+    }
+    assert_eq!(classify("find . -type f -print"), Risk::ReadOnly);
+}
