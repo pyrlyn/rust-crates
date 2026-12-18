@@ -421,8 +421,14 @@ fn role(path: &Path, doc: &Table) -> Role {
     if doc.contains_key("workspace") || !doc.contains_key("package") {
         return Role::Check;
     }
-    let dir = path.parent().unwrap_or(Path::new("."));
-    match owning_workspace(dir, doc) {
+    let dir = path.parent().filter(|p| !p.as_os_str().is_empty());
+    let dir = dir.unwrap_or(Path::new("."));
+    // A relative path can end before the actual workspace ancestor is reached.
+    let workspace = owning_workspace(dir, doc).or_else(|| {
+        let absolute = dir.canonicalize().ok()?;
+        owning_workspace(&absolute, doc)
+    });
+    match workspace {
         Some(root) => Role::Member(root),
         None => Role::Check,
     }

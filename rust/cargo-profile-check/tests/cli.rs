@@ -89,6 +89,19 @@ fn workspace_walk_warns_on_member_profile() {
 }
 
 #[test]
+fn workspace_member_is_recognized_from_its_own_directory() {
+    let dir = fixtures().join("members/a");
+    for manifest in ["Cargo.toml", "."] {
+        let out = stdout(&run(&dir, &[manifest]));
+        assert!(
+            out.lines()
+                .any(|line| line.contains("workspace member; Cargo uses the profiles of")),
+            "{out}"
+        );
+    }
+}
+
+#[test]
 fn json_format() {
     let o = run(&fixtures(), &["--format", "json", "mismatch"]);
     assert_eq!(o.status.code(), Some(1));
