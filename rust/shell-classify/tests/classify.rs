@@ -101,8 +101,14 @@ fn assignment_prefix_is_not_read_only() {
         "GIT_PAGER='rm x' git log",
         "PAGER=/tmp/evil man ls",
         "export PATH=/tmp/evil; git status",
+        "env PATH=/tmp/evil git status",
+        "env GIT_PAGER='rm x' git log",
+        "nohup env -i PATH=/tmp/evil ls",
     ] {
         assert_ne!(classify(command), Risk::ReadOnly, "{command:?}");
+    }
+    for command in ["env PATH=/tmp/evil git status", "env A=1 B=2 ls"] {
+        assert!(segments(command).opaque, "{command:?}");
     }
 }
 
@@ -115,6 +121,7 @@ fn safe_locale_assignment_stays_read_only() {
         "LANG=en_US.UTF-8 git log",
         "TZ=UTC date",
         "NO_COLOR=1 git diff",
+        "env LC_ALL=C git status",
     ] {
         assert_eq!(classify(command), Risk::ReadOnly, "{command:?}");
     }

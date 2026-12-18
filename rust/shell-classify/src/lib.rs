@@ -212,6 +212,12 @@ fn walk(node: Node, src: &[u8], scan: &mut Scan) {
             let words = words_of(&nodes, src);
             bump(risk, command_risk(&words));
             scan.segments.opaque |= runs_code_string(&words);
+            // `env PATH=/tmp/evil git status` is the bare-prefix form
+            // (`variable_assignment` below) spelled through `env`.
+            if env_sets_unsafe(&words) {
+                bump(risk, Risk::Exec);
+                scan.segments.opaque = true;
+            }
             // From the name on: a deny rule matches past a leading
             // assignment, which already makes the call opaque to allow rules.
             let from = node.child_by_field_name("name").unwrap_or(node);
@@ -329,6 +335,26 @@ fn runs_code_string(words: &[String]) -> bool {
 /// `command_risk` must not see the quotes.
 fn words_of(nodes: &[Node], src: &[u8]) -> Vec<String> {
     nodes.iter().map(|n| unquote(&text(*n, src))).collect()
+}
+
+/// `env NAME=value …`, possibly behind another wrapper, setting a variable
+/// outside `SAFE_ASSIGNMENTS` for the command it runs.
+fn env_sets_unsafe(words: &[String]) -> bool {
+    let Some((name, args)) = words.split_first() else {
+        return false;
+    };
+    let name = base(name);
+    let Some(inner) = wrapper_args(name, args) else {
+        return false;
+    };
+    let own = &args[..args.len() - inner.len()];
+    let sets = name == "env"
+        && own.iter().any(|a| {
+            !a.starts_with('-')
+                && a.split_once('=')
+                    .is_some_and(|(var, _)| !SAFE_ASSIGNMENTS.contains(&var))
+        });
+    sets || env_sets_unsafe(inner)
 }
 
 fn text(node: Node, src: &[u8]) -> String {
