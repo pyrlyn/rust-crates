@@ -385,14 +385,37 @@ fn wrapper_args<'a, T: AsRef<str>>(name: &str, args: &'a [T]) -> Option<&'a [T]>
     if name == "xargs" && args.first().is_some_and(|a| a.as_ref().starts_with('-')) {
         return None;
     }
-    let mut own = args
-        .iter()
-        .take_while(|a| a.as_ref().starts_with('-') || a.as_ref().contains('='))
-        .count();
+    let mut own = 0;
+    while let Some(a) = args.get(own).map(AsRef::as_ref) {
+        if takes_value(name, a) {
+            own += 2;
+        } else if a.starts_with('-') || a.contains('=') {
+            own += 1;
+        } else {
+            break;
+        }
+    }
     if name == "timeout" && args.get(own).is_some_and(|a| is_duration(a.as_ref())) {
         own += 1;
     }
     Some(args.get(own..).unwrap_or_default())
+}
+
+/// Whether `flag` is an option of wrapper `name` whose value is the next
+/// word (`env -u NAME`, `nice -n 5`, `timeout -s KILL`): that word is not
+/// the command the wrapper runs.
+fn takes_value(name: &str, flag: &str) -> bool {
+    matches!(
+        (name, flag),
+        ("env", "-u" | "--unset" | "-C" | "--chdir")
+            | ("exec", "-a")
+            | ("nice", "-n" | "--adjustment")
+            | ("timeout", "-s" | "--signal" | "-k" | "--kill-after")
+            | (
+                "stdbuf",
+                "-i" | "--input" | "-o" | "--output" | "-e" | "--error"
+            )
+    )
 }
 
 fn command_risk(words: &[String]) -> Risk {
@@ -443,7 +466,7 @@ fn innermost<'a>(nodes: &'a [Node<'a>], src: &[u8]) -> &'a [Node<'a>] {
     };
     let name_text = text(*name_node, src);
     let name = base(&name_text);
-    let texts: Vec<String> = args.iter().map(|a| text(*a, src)).collect();
+    let texts = words_of(args, src);
     match wrapper_args(name, &texts) {
         Some(inner) if !inner.is_empty() => innermost(&args[texts.len() - inner.len()..], src),
         _ => nodes,

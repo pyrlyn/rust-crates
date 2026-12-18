@@ -168,6 +168,38 @@ fn wrappers_are_unwrapped_for_risk_and_segments() {
             Risk::Destructive,
             vec!["timeout 5 nohup rm -rf x", "rm -rf x"],
         ),
+        // The value of a wrapper's own option is not the wrapped command.
+        (
+            "env -u echo rm -rf x",
+            Risk::Destructive,
+            vec!["env -u echo rm -rf x", "rm -rf x"],
+        ),
+        (
+            "nice -n 5 rm -rf x",
+            Risk::Destructive,
+            vec!["nice -n 5 rm -rf x", "rm -rf x"],
+        ),
+        (
+            "timeout -s KILL 5 rm -rf x",
+            Risk::Destructive,
+            vec!["timeout -s KILL 5 rm -rf x", "rm -rf x"],
+        ),
+        (
+            "timeout -k 3 5 rm -rf x",
+            Risk::Destructive,
+            vec!["timeout -k 3 5 rm -rf x", "rm -rf x"],
+        ),
+        (
+            "exec -a cat rm -rf x",
+            Risk::Destructive,
+            vec!["exec -a cat rm -rf x", "rm -rf x"],
+        ),
+        (
+            "stdbuf -o L rm -rf x",
+            Risk::Destructive,
+            vec!["stdbuf -o L rm -rf x", "rm -rf x"],
+        ),
+        ("nice -n 5", Risk::Exec, vec!["nice -n 5"]),
         ("env", Risk::ReadOnly, vec!["env"]),
         ("nohup", Risk::Exec, vec!["nohup"]),
         // Only bare `xargs` is a wrapper: with a flag it reads stdin and runs it.
