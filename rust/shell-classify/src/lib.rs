@@ -550,8 +550,16 @@ fn unquote(s: &str) -> String {
 fn git_risk(args: &[String]) -> Risk {
     let mut it = args.iter();
     let mut sub = None;
+    // `-c core.fsmonitor=prog`, `-c diff.external=prog`, `--exec-path=dir`:
+    // configuration that makes a read command run a program.
+    let mut configured = false;
     while let Some(a) = it.next() {
-        if a == "-C" || a == "-c" {
+        if a == "-c" || a == "--config-env" {
+            configured = true;
+            it.next();
+        } else if a.starts_with("--config-env=") || a.starts_with("--exec-path=") {
+            configured = true;
+        } else if a == "-C" {
             it.next();
         } else if !a.starts_with('-') {
             sub = Some(a.as_str());
@@ -565,6 +573,11 @@ fn git_risk(args: &[String]) -> Risk {
     });
     match sub {
         Some("diff" | "log" | "show") if effectful_read => Risk::Exec,
+        Some("status" | "diff" | "log" | "show" | "blame" | "rev-parse" | "ls-files")
+            if configured =>
+        {
+            Risk::Exec
+        }
         Some("status" | "diff" | "log" | "show" | "blame" | "rev-parse" | "ls-files") => {
             Risk::ReadOnly
         }

@@ -138,10 +138,25 @@ fn git_read_commands_with_output_or_external_helpers_are_not_read_only() {
         "git diff --ext-diff",
         "git diff \"--ext-diff\"",
         "git log -p --ext-diff",
+        "git -c core.fsmonitor=/tmp/evil status",
+        "git -c diff.external=/tmp/evil diff",
+        "git -C x -c core.pager=/tmp/evil log",
+        "git --config-env=core.pager=EVIL log",
+        "git --exec-path=/tmp/evil status",
     ] {
         assert_eq!(classify(command), Risk::Exec, "{command:?}");
     }
-    for command in ["git diff --stat", "git log --oneline", "git show HEAD"] {
+    assert_eq!(
+        classify("git -c x=y push --force"),
+        Risk::Destructive,
+        "configuration does not lower a destructive subcommand"
+    );
+    for command in [
+        "git diff --stat",
+        "git log --oneline",
+        "git show HEAD",
+        "git -C x status",
+    ] {
         assert_eq!(classify(command), Risk::ReadOnly, "{command:?}");
     }
 }
