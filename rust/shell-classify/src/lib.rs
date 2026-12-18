@@ -448,6 +448,43 @@ fn takes_value(name: &str, flag: &str) -> bool {
     )
 }
 
+/// Whether a `READ_ONLY` command is used in a form that writes a file or
+/// runs a program: an output option (`sort -o`, `tree -o`), a helper
+/// program (`sort --compress-program`, `rg --pre`), or an output operand
+/// (`uniq in out`, `xxd in out`).
+fn writes_or_runs(name: &str, args: &[String]) -> bool {
+    // `short` anywhere in a cluster (`-ro out`), `long` bare or with `=value`.
+    let flag = |short: Option<char>, long: &str| {
+        args.iter().any(|a| {
+            a == long
+                || a.strip_prefix(long).is_some_and(|v| v.starts_with('='))
+                || short
+                    .is_some_and(|c| a.starts_with('-') && !a.starts_with("--") && a.contains(c))
+        })
+    };
+    // Operands, skipping the value of each option in `valued`.
+    let operands = |valued: &[&str]| {
+        let mut n = 0;
+        let mut it = args.iter();
+        while let Some(a) = it.next() {
+            if valued.contains(&a.as_str()) {
+                it.next();
+            } else if !a.starts_with('-') || a == "-" {
+                n += 1;
+            }
+        }
+        n
+    };
+    match name {
+        "sort" => flag(Some('o'), "--output") || flag(None, "--compress-program"),
+        "tree" => flag(Some('o'), "--output"),
+        "rg" => flag(None, "--pre") || flag(None, "--hostname-bin"),
+        "uniq" => operands(&["-f", "-s", "-w"]) > 1,
+        "xxd" => operands(&["-c", "-g", "-l", "-n", "-o", "-s"]) > 1,
+        _ => false,
+    }
+}
+
 fn command_risk(words: &[String]) -> Risk {
     let risk = named_risk(words);
     // The lists below name programs found on `PATH`. A name with a `/` in
@@ -492,6 +529,7 @@ fn named_risk(words: &[String]) -> Risk {
         "npm" | "pnpm" | "yarn" if args == ["test"] || args == ["run", "test"] => Risk::ReadOnly,
         "find" if FIND_ACTIONS.iter().any(|flag| has(flag)) => Risk::Exec,
         "find" => Risk::ReadOnly,
+        n if READ_ONLY.contains(&n) && writes_or_runs(n, args) => Risk::Exec,
         n if READ_ONLY.contains(&n) => Risk::ReadOnly,
         _ => Risk::Exec,
     }

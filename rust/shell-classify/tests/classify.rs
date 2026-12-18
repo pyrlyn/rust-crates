@@ -338,3 +338,37 @@ fn find_primaries_that_write_or_run_are_not_read_only() {
     }
     assert_eq!(classify("find . -type f -print"), Risk::ReadOnly);
 }
+
+#[test]
+fn read_only_commands_with_an_output_or_a_helper_program_are_not_read_only() {
+    for line in [
+        "sort -o out.txt in.txt",
+        "sort -oout.txt in.txt",
+        "sort -ro out.txt in.txt",
+        "sort --output=out.txt in.txt",
+        "sort --output out.txt in.txt",
+        "sort --compress-program=prog in.txt",
+        "uniq in.txt out.txt",
+        "uniq -c -f 1 in.txt out.txt",
+        "xxd in.bin out.hex",
+        "xxd -r -c 16 in.hex out.bin",
+        "tree -o out.txt",
+        "rg --pre prog pattern",
+        "rg --pre=prog pattern",
+        "rg --hostname-bin prog pattern",
+    ] {
+        assert_eq!(classify(line), Risk::Exec, "{line}");
+    }
+    for line in [
+        "sort -r in.txt",
+        "sort -k 2 -n in.txt",
+        "uniq -c in.txt",
+        "uniq -f 1 in.txt",
+        "xxd -l 16 in.bin",
+        "tree -L 2 src",
+        "rg --pretty pattern src",
+        "rg -o pattern",
+    ] {
+        assert_eq!(classify(line), Risk::ReadOnly, "{line}");
+    }
+}
