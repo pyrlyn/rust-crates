@@ -308,3 +308,19 @@ fn quoted_flags_and_names_are_rated_like_bare_ones() {
         assert_eq!(classify(line), risk, "{line}");
     }
 }
+
+#[test]
+fn a_command_given_by_path_is_not_read_only() {
+    for line in [
+        "./ls",
+        "/tmp/evil/cat x",
+        "node_modules/.bin/jq . a.json",
+        "bin/git status",
+        "./env ls",
+        "nohup ./ls",
+    ] {
+        assert_eq!(classify(line), Risk::Exec, "{line}");
+    }
+    assert_eq!(classify("./rm -rf x"), Risk::Destructive);
+    assert_eq!(classify("ls ./src"), Risk::ReadOnly);
+}

@@ -445,6 +445,18 @@ fn takes_value(name: &str, flag: &str) -> bool {
 }
 
 fn command_risk(words: &[String]) -> Risk {
+    let risk = named_risk(words);
+    // The lists below name programs found on `PATH`. A name with a `/` in
+    // it (`./ls`, `/tmp/x/cat`) is whatever file sits there, so it is never
+    // vouched for as read-only.
+    if words.first().is_some_and(|name| name.contains('/')) {
+        risk.max(Risk::Exec)
+    } else {
+        risk
+    }
+}
+
+fn named_risk(words: &[String]) -> Risk {
     let Some((name, args)) = words.split_first() else {
         return Risk::Exec;
     };
