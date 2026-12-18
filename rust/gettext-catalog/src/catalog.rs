@@ -77,8 +77,14 @@ impl Catalog {
                 detail: "the file starts with a bare `#` line".to_owned(),
             });
         }
-        let po =
-            polib::po_file::parse_from_reader(source.as_bytes()).map_err(|e| Error::Parse {
+        // polib also panics on other malformed lines (an unterminated
+        // `msgid "`, a lone `"`, a bare `#` after a line it does not know).
+        let po = std::panic::catch_unwind(|| polib::po_file::parse_from_reader(source.as_bytes()))
+            .map_err(|_| Error::Parse {
+                code: code.to_owned(),
+                detail: "the file is not valid PO syntax".to_owned(),
+            })?
+            .map_err(|e| Error::Parse {
                 code: code.to_owned(),
                 detail: e.to_string(),
             })?;
@@ -168,6 +174,23 @@ mod tests {
             Err(Error::Duplicate { .. })
         ));
         assert!(Catalog::parse("xx", hdr).is_ok());
+        for broken in [
+            "msgid \"\n",
+            "msgid \n",
+            "\"\n",
+            "\"abc\"\n",
+            "msgid \u{e9}\n",
+            "x\n#\n",
+            "#~ old\n#\n",
+        ] {
+            assert!(
+                matches!(Catalog::parse("xx", broken), Err(Error::Parse { .. })),
+                "{broken:?}"
+            );
+            // After a valid header some of these are legal continuations;
+            // none may panic.
+            let _ = Catalog::parse("xx", &format!("{hdr}\n{broken}"));
+        }
     }
 
     #[test]
