@@ -583,8 +583,10 @@ fn redirect_risk(node: Node, src: &[u8]) -> Risk {
         .find(|c| !c.is_named())
         .map(|c| text(c, src))
         .unwrap_or_default();
-    // Reading stdin or duplicating a descriptor changes no file.
-    if (op.contains('<') && !op.contains('>')) || dest.chars().all(|c| c.is_ascii_digit()) {
+    // Reading stdin or duplicating a descriptor changes no file. A number
+    // names a descriptor only after `>&`/`<&`: `> 1` writes a file called `1`.
+    let duplicates = op.ends_with('&') && dest.chars().all(|c| c.is_ascii_digit());
+    if (op.contains('<') && !op.contains('>')) || duplicates {
         return Risk::ReadOnly;
     }
     if dest.starts_with("/dev/") {
