@@ -230,3 +230,21 @@ fn words_after_a_redirect_still_belong_to_the_command() {
     assert_eq!(classify("ls 2>/dev/null"), Risk::ReadOnly);
     assert!(!segments("ls 2>/dev/null").opaque);
 }
+
+#[test]
+fn quoted_flags_and_names_are_rated_like_bare_ones() {
+    for (line, risk) in [
+        ("find . '-delete'", Risk::Exec),
+        ("find . \"-exec\" rm {} +", Risk::Exec),
+        ("rm '-rf' x", Risk::Destructive),
+        ("'rm' -rf x", Risk::Destructive),
+        ("git push \"--force\"", Risk::Destructive),
+        ("git reset '--hard'", Risk::Destructive),
+        ("chmod \"-R\" 777 .", Risk::Destructive),
+        ("\"sudo\" ls", Risk::Destructive),
+        ("find . -name '*.rs'", Risk::ReadOnly),
+        ("grep 'a b' file", Risk::ReadOnly),
+    ] {
+        assert_eq!(classify(line), risk, "{line}");
+    }
+}

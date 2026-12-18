@@ -209,7 +209,7 @@ fn walk(node: Node, src: &[u8], scan: &mut Scan) {
     match node.kind() {
         "command" => {
             let nodes = arg_nodes(node);
-            let words: Vec<String> = nodes.iter().map(|n| text(*n, src)).collect();
+            let words = words_of(&nodes, src);
             bump(risk, command_risk(&words));
             scan.segments.opaque |= runs_code_string(&words);
             // From the name on: a deny rule matches past a leading
@@ -254,9 +254,8 @@ fn walk(node: Node, src: &[u8], scan: &mut Scan) {
             if let (false, Some(body)) = (extra.is_empty(), node.child_by_field_name("body"))
                 && body.kind() == "command"
             {
-                let mut words: Vec<String> =
-                    arg_nodes(body).iter().map(|n| text(*n, src)).collect();
-                words.extend(extra);
+                let mut words = words_of(&arg_nodes(body), src);
+                words.extend(extra.iter().map(|w| unquote(w)));
                 bump(risk, command_risk(&words).max(Risk::Exec));
                 scan.segments.opaque = true;
                 scan.segments.commands.push(words.join(" "));
@@ -323,6 +322,13 @@ fn runs_code_string(words: &[String]) -> bool {
             .any(|a| a.starts_with('-') && !a.starts_with("--") && a.contains('c')),
         n => wrapper_args(n, args).is_some_and(runs_code_string),
     }
+}
+
+/// The words bash hands the command: a plainly quoted word (`'-delete'`,
+/// `"--force"`) is the same flag as the bare one, so the flag checks in
+/// `command_risk` must not see the quotes.
+fn words_of(nodes: &[Node], src: &[u8]) -> Vec<String> {
+    nodes.iter().map(|n| unquote(&text(*n, src))).collect()
 }
 
 fn text(node: Node, src: &[u8]) -> String {
