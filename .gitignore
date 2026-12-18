@@ -2,3 +2,5 @@
 **/target
 .serena/
 .rtok/
+.obsidian/workspace*.json
+.obsidian/cache
