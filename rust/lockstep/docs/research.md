@@ -1,3 +1,10 @@
+---
+title: lockstep research
+tags:
+  - rust-crates
+  - research
+---
+
 # Research
 
 T1: how lockstep makes deadlocks impossible, and what it reuses. Sources were checked on

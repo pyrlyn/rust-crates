@@ -1,4 +1,17 @@
+---
+title: SonarCloud setup
+tags:
+  - rust-crates
+  - guide
+---
+
 # SonarCloud OSS setup (crates)
+
+> [!warning]
+> `.github/workflows/sonarcloud.yml` no longer exists in this repository. The scan now runs in
+> the shared `pyrlyn/ci` workflow that `.github/workflows/pipeline.yml` calls, configured under
+> `sonarcloud:` in `.github/infra.yml`. Where the steps below describe the workflow file, read
+> them as describing that shared workflow.
 
 Maintainer guide for the SonarCloud workflow in `.github/workflows/sonarcloud.yml` and the scanner
 configuration in `sonar-project.properties`.

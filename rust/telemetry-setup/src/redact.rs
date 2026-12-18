@@ -43,6 +43,9 @@ const VALUE_PATTERNS: &[&str] = &[
     r"\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}",
 ];
 
+/// Auth schemes whose credential is a second word after the scheme name.
+const AUTH_SCHEMES: &[&str] = &["basic", "bearer", "digest", "negotiate", "token"];
+
 /// Keeps the name and separator, masks the value.
 const PAIR_REPLACEMENT: &str = "${1}${2}[REDACTED]";
 
@@ -51,6 +54,7 @@ const PAIR_REPLACEMENT: &str = "${1}${2}[REDACTED]";
 pub struct Redactor {
     value: Regex,
     pair: Regex,
+    cookie: Regex,
 }
 
 impl Redactor {
@@ -71,14 +75,20 @@ impl Redactor {
             alternatives.push(pattern);
         }
         let value = format!("(?i)(?:(?:{}))", alternatives.join(")|(?:"));
-        // `name=value` or `name: value` where the name looks secret; the value is quoted or one token.
+        // `name=value` or `name: value` where the name looks secret, with the closing quote of a
+        // quoted name (`"password":`, also escaped) counted into the separator; the value is
+        // quoted, an auth scheme with its credential (`Basic dXNl…`), or one token.
         let pair = format!(
-            r#"(?i)\b([\w.-]*(?:{})[\w.-]*)(\s*[=:]\s*)("(?:[^"\\]|\\.)*"|'[^']*'|[^\s,;}}]+)"#,
-            SECRET_NAME_PARTS.join("|")
+            r#"(?i)\b([\w.-]*(?:{})[\w.-]*)(\\?["']?\s*[=:]\s*)("(?:[^"\\]|\\.)*"|'[^']*'|(?:{})\s+[^\s,;}}]+|[^\s,;}}]+)"#,
+            SECRET_NAME_PARTS.join("|"),
+            AUTH_SCHEMES.join("|")
         );
+        // A cookie header is a list of `name=value` pairs; the pair rule would stop at the first.
+        let cookie = r#"(?i)\b([\w.-]*cookie[\w.-]*)(\\?["']?\s*[=:]\s*)[^\r\n]+"#;
         Ok(Self {
             value: compile(value)?,
             pair: compile(pair)?,
+            cookie: compile(cookie.to_owned())?,
         })
     }
 
@@ -87,10 +97,15 @@ impl Redactor {
     pub fn scrub_text<'a>(&self, text: &'a str) -> Cow<'a, str> {
         // Values first, so `Authorization: Bearer abc` is already one token when the pair rule runs.
         let after_values = self.value.replace_all(text, REDACTED);
-        if let Cow::Owned(masked) = self.pair.replace_all(&after_values, PAIR_REPLACEMENT) {
+        // Cookies next, to the end of the line, so the pair rule finds them already masked.
+        let after_cookies = match self.cookie.replace_all(&after_values, PAIR_REPLACEMENT) {
+            Cow::Owned(masked) => Cow::Owned(masked),
+            Cow::Borrowed(_) => after_values,
+        };
+        if let Cow::Owned(masked) = self.pair.replace_all(&after_cookies, PAIR_REPLACEMENT) {
             return Cow::Owned(masked);
         }
-        after_values
+        after_cookies
     }
 
     /// Masks a parsed JSON log record in place: secret-named keys lose their whole value (of any
