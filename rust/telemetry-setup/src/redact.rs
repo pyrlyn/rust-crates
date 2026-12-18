@@ -43,6 +43,9 @@ const VALUE_PATTERNS: &[&str] = &[
     r"\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}",
 ];
 
+/// Auth schemes whose credential is a second word after the scheme name.
+const AUTH_SCHEMES: &[&str] = &["basic", "bearer", "digest", "negotiate", "token"];
+
 /// Keeps the name and separator, masks the value.
 const PAIR_REPLACEMENT: &str = "${1}${2}[REDACTED]";
 
@@ -71,10 +74,12 @@ impl Redactor {
             alternatives.push(pattern);
         }
         let value = format!("(?i)(?:(?:{}))", alternatives.join(")|(?:"));
-        // `name=value` or `name: value` where the name looks secret; the value is quoted or one token.
+        // `name=value` or `name: value` where the name looks secret; the value is quoted, an
+        // auth scheme with its credential (`Basic dXNl…`), or one token.
         let pair = format!(
-            r#"(?i)\b([\w.-]*(?:{})[\w.-]*)(\s*[=:]\s*)("(?:[^"\\]|\\.)*"|'[^']*'|[^\s,;}}]+)"#,
-            SECRET_NAME_PARTS.join("|")
+            r#"(?i)\b([\w.-]*(?:{})[\w.-]*)(\s*[=:]\s*)("(?:[^"\\]|\\.)*"|'[^']*'|(?:{})\s+[^\s,;}}]+|[^\s,;}}]+)"#,
+            SECRET_NAME_PARTS.join("|"),
+            AUTH_SCHEMES.join("|")
         );
         Ok(Self {
             value: compile(value)?,

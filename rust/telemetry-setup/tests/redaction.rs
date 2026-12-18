@@ -71,6 +71,20 @@ fn secret_named_pairs_lose_only_the_value() {
 }
 
 #[test]
+fn auth_schemes_other_than_bearer_lose_the_credential_too() {
+    for line in [
+        "Authorization: Basic dXNlcjpwYXNz",
+        "Proxy-Authorization: Digest dXNlcjpwYXNz",
+        "authorization=Token dXNlcjpwYXNz",
+        "Authorization: Negotiate dXNlcjpwYXNz",
+    ] {
+        let masked = scrub_text(line);
+        assert!(!masked.contains("dXNlcjpwYXNz"), "{masked}");
+        assert!(masked.contains(REDACTED), "{masked}");
+    }
+}
+
+#[test]
 fn scrubbing_is_idempotent() {
     let once = scrub_text("password=hunter2 Bearer abcdef0123456789").into_owned();
     assert_eq!(scrub_text(&once), once);
