@@ -65,6 +65,13 @@ unsafe_op_in_unsafe_fn = "deny"
 [profile.dev.package.sha2]
 opt-level = 3
 
+[profile.dev]
+split-debuginfo = "unpacked"
+
+[profile.dev.build-override]
+opt-level = 3
+debug = false
+
 # Dependencies (not workspace crates) get light optimization; see docs/build/dev-deps-opt1.md.
 [profile.dev.package."*"]
 opt-level = 1
