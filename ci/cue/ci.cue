@@ -258,6 +258,14 @@ workflows: ci: githubactions.#Workflow & {
 						  echo "::notice title=sccache::no R2 credentials, building without sccache"
 						  exit 0
 						fi
+						# A cache that cannot start (a missing bucket, bad credentials) must not fail the
+						# build: start the server once here and fall back to no wrapper if it fails.
+						export SCCACHE_REGION=auto AWS_ACCESS_KEY_ID="$R2_ACCESS_KEY_ID" AWS_SECRET_ACCESS_KEY="$R2_SECRET_ACCESS_KEY"
+						if ! sccache --start-server; then
+						  echo "RUSTC_WRAPPER=" >> "$GITHUB_ENV"
+						  echo "::warning title=sccache::the R2 cache did not start, building without sccache"
+						  exit 0
+						fi
 						{
 						  # sccache cannot cache incremental builds.
 						  echo "CARGO_INCREMENTAL=0"
