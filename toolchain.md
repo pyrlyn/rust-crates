@@ -15,6 +15,7 @@ Workspace pin: `rust-toolchain.toml` channel `1.99.0` (profile `minimal`, compon
 | jactionlint | mise (`mise.toml` pins `github:jdx/jactionlint` 2.0.2) | Lints the workflows (CI, the pre-push hook and `mise x -- jactionlint`) | https://github.com/jdx/jactionlint |
 | hk | mise (`mise.toml` pins 2.5.0) | Runs jactionlint as a pre-push hook (`hk.pkl`) | https://github.com/jdx/hk |
 | shellcheck | mise (`mise.toml` pins 0.11.0) | Checks `run:` scripts inside jactionlint | https://github.com/koalaman/shellcheck |
+| cue | mise (`mise.toml` pins 0.18.0) | Generates `.github/workflows/ci.yml` from `ci/cue` with the shared pyrlyn/ci module (`mise run ci:gen`) | https://github.com/cue-lang/cue |
 
 ## cargo
 
@@ -84,6 +85,7 @@ Direct dependencies of the workspace members. Path crates are this repo.
 | github:jdx/jactionlint | global | https://github.com/jdx/jactionlint | Workflow lint |
 | hk | global | https://github.com/jdx/hk | Pre-push hook runner |
 | shellcheck | global | https://github.com/koalaman/shellcheck | Shell checks inside jactionlint |
+| cue | global | https://github.com/cue-lang/cue | Generates the CI workflow from `ci/cue` |
 
 ## ketch
 
