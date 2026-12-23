@@ -2,8 +2,24 @@
 """Renders results.jsonl from vector_bench.py as Markdown tables."""
 import json, sys
 from collections import defaultdict
+from pathlib import Path
 
-rows = [json.loads(l) for l in open(sys.argv[1])]
+
+def results_path(arg: str) -> Path:
+    """Resolve a CLI path and refuse anything outside the working directory."""
+    base = Path.cwd().resolve()
+    path = (base / arg).resolve()
+    if not path.is_relative_to(base):
+        raise SystemExit(f"refusing path outside the working directory: {arg}")
+    if not path.is_file():
+        raise SystemExit(f"not a file: {arg}")
+    return path
+
+
+if len(sys.argv) != 2:
+    raise SystemExit("usage: vector_bench_report.py <results.jsonl>")
+
+rows = [json.loads(l) for l in results_path(sys.argv[1]).read_text().splitlines() if l]
 by = defaultdict(list)
 for r in rows:
     by[r["config"].split("#")[0]].append(r)

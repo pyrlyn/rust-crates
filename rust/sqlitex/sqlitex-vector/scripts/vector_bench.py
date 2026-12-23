@@ -5,7 +5,7 @@ Usage: vector_bench.py <vecbench-binary> <workdir> [config ...]
 qdrant-* configs need the binary built from bench-qdrant/ (see docs/benchmark.md).
 Every engine run is a fresh process wrapped in /usr/bin/time -l (peak RSS).
 """
-import json, os, re, shutil, subprocess, sys
+import json, os, shutil, subprocess, sys
 
 B, W = sys.argv[1], sys.argv[2]
 DATA = os.path.join(W, "data")
@@ -33,7 +33,13 @@ def run(tag, args):
     if p.returncode:
         print(p.stdout, p.stderr, file=sys.stderr)
         raise SystemExit(f"{tag}: exit {p.returncode}")
-    rss = int(re.search(r"(\d+)\s+maximum resident set size", p.stderr).group(1))
+    rss = None
+    for line in p.stderr.splitlines():
+        if "maximum resident set size" in line:
+            rss = int(line.split(None, 1)[0])
+            break
+    if rss is None:
+        raise SystemExit(f"{tag}: no RSS in time output")
     rows = [json.loads(l) for l in p.stdout.splitlines() if l.startswith("{")]
     with open(OUT, "a") as f:
         for r in rows:
