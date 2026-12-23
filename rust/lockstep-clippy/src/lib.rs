@@ -8,11 +8,18 @@ extern crate rustc_middle;
 extern crate rustc_session;
 extern crate rustc_span;
 
+use rustc_lint::impl_lint_pass;
+
 mod check;
 mod explicit_concurrency;
 mod logging_only;
 
 dylint_linting::dylint_library!();
+
+impl_lint_pass!(check::Pass => [
+    logging_only::LOCKSTEP_LOGGING_ONLY,
+    explicit_concurrency::LOCKSTEP_EXPLICIT_CONCURRENCY
+]);
 
 #[allow(clippy::no_mangle_with_rust_abi)]
 #[unsafe(no_mangle)]
@@ -32,10 +39,6 @@ pub fn register_lints(sess: &rustc_session::Session, lint_store: &mut rustc_lint
         logging_only::LOCKSTEP_LOGGING_ONLY,
         explicit_concurrency::LOCKSTEP_EXPLICIT_CONCURRENCY,
     ]);
-    lint_store.register_late_lint_pass(Box::new(move |_| {
-        Box::new(logging_only::LoggingOnly::new(&config))
-    }));
-    lint_store.register_late_lint_pass(Box::new(|_| {
-        Box::<explicit_concurrency::ExplicitConcurrency>::default()
-    }));
+    lint_store.register_late_lint_pass(Box::new(move |_| Box::new(logging_only::pass(&config))));
+    lint_store.register_late_lint_pass(Box::new(|_| Box::new(explicit_concurrency::pass())));
 }

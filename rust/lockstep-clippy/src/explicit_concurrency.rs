@@ -1,9 +1,7 @@
 use crate::check::{self, Policy, Rule};
 use rustc_data_structures::fx::FxHashSet;
-use rustc_hir::def_id::{DefId, LOCAL_CRATE};
-use rustc_hir::{Expr, HirId, Path};
-use rustc_lint::{LateContext, LateLintPass, declare_lint, impl_lint_pass};
-use rustc_span::ExpnId;
+use rustc_hir::def_id::DefId;
+use rustc_lint::{LateContext, declare_lint};
 
 declare_lint! {
     /// ### What it does
@@ -52,48 +50,15 @@ fn is_banned(cx: &LateContext<'_>, def_id: DefId) -> bool {
     check::matches_any(cx, RULES, def_id)
 }
 
-pub struct ExplicitConcurrency {
-    policy: Policy,
-    /// Set for the `lockstep` crate, which implements what this lint points to.
-    skip: bool,
-    seen: FxHashSet<ExpnId>,
-}
-
-impl Default for ExplicitConcurrency {
-    fn default() -> Self {
-        let policy = Policy {
-            lint: LOCKSTEP_EXPLICIT_CONCURRENCY,
-            item: is_banned,
-            macro_: is_banned,
-            message: |name| format!("explicit concurrency through `{name}`"),
-            help: "take threads and locks through Lockstep instead",
-            allowed_crates: Vec::new(),
-            allowed_imports: FxHashSet::default(),
-        };
-        Self {
-            policy,
-            skip: false,
-            seen: FxHashSet::default(),
-        }
-    }
-}
-
-impl_lint_pass!(ExplicitConcurrency => [LOCKSTEP_EXPLICIT_CONCURRENCY]);
-
-impl<'tcx> LateLintPass<'tcx> for ExplicitConcurrency {
-    fn check_crate(&mut self, cx: &LateContext<'tcx>) {
-        self.skip = cx.tcx.crate_name(LOCAL_CRATE).as_str() == "lockstep";
-    }
-
-    fn check_expr(&mut self, cx: &LateContext<'tcx>, expr: &'tcx Expr<'tcx>) {
-        if !self.skip {
-            check::check_expr(cx, &self.policy, &mut self.seen, expr);
-        }
-    }
-
-    fn check_path(&mut self, cx: &LateContext<'tcx>, path: &Path<'tcx>, hir_id: HirId) {
-        if !self.skip {
-            check::check_path(cx, &self.policy, path, hir_id);
-        }
-    }
+pub fn pass() -> check::Pass {
+    let policy = Policy {
+        lint: LOCKSTEP_EXPLICIT_CONCURRENCY,
+        item: is_banned,
+        macro_: is_banned,
+        message: |name| format!("explicit concurrency through `{name}`"),
+        help: "take threads and locks through Lockstep instead",
+        allowed_crates: Vec::new(),
+        allowed_imports: FxHashSet::default(),
+    };
+    check::Pass::new(policy, check::SkipCrate::Named("lockstep"))
 }

@@ -6,11 +6,11 @@ use clippy_utils::macros::{macro_backtrace, span_is_local};
 use clippy_utils::source::snippet_opt;
 use rustc_data_structures::fx::FxHashSet;
 use rustc_hir::def::{DefKind, Res};
-use rustc_hir::def_id::{CrateNum, DefId};
+use rustc_hir::def_id::{CrateNum, DefId, LOCAL_CRATE};
 use rustc_hir::{
     Expr, ExprKind, HirId, ItemKind, Node, Path, PathSegment, QPath, UseKind, UseTree,
 };
-use rustc_lint::{LateContext, Lint};
+use rustc_lint::{LateContext, LateLintPass, Lint};
 use rustc_middle::ty::print::with_no_trimmed_paths;
 use rustc_span::{ExpnId, Span, Symbol};
 
@@ -119,6 +119,58 @@ impl Policy {
                 }
                 _ => {}
             }
+        }
+    }
+}
+
+/// Which crate a pass leaves unchecked: the one that implements what the lint points to.
+#[derive(Clone, Copy)]
+pub enum SkipCrate {
+    /// Skip [`Policy::allowed_crates`] (the logging facade) and collect their imports.
+    Allowed,
+    /// Skip a crate by name (`lockstep` for the concurrency lint).
+    Named(&'static str),
+}
+
+/// Shared late pass: skip that crate, then scan expressions and paths.
+pub struct Pass {
+    policy: Policy,
+    skip_crate: SkipCrate,
+    skip: bool,
+    seen: FxHashSet<ExpnId>,
+}
+
+impl Pass {
+    pub fn new(policy: Policy, skip_crate: SkipCrate) -> Self {
+        Self {
+            policy,
+            skip_crate,
+            skip: false,
+            seen: FxHashSet::default(),
+        }
+    }
+}
+
+impl<'tcx> LateLintPass<'tcx> for Pass {
+    fn check_crate(&mut self, cx: &LateContext<'tcx>) {
+        self.skip = match self.skip_crate {
+            SkipCrate::Allowed => self.policy.allows_crate(cx, LOCAL_CRATE),
+            SkipCrate::Named(name) => cx.tcx.crate_name(LOCAL_CRATE).as_str() == name,
+        };
+        if !self.skip {
+            self.policy.collect_allowed_imports(cx);
+        }
+    }
+
+    fn check_expr(&mut self, cx: &LateContext<'tcx>, expr: &'tcx Expr<'tcx>) {
+        if !self.skip {
+            check_expr(cx, &self.policy, &mut self.seen, expr);
+        }
+    }
+
+    fn check_path(&mut self, cx: &LateContext<'tcx>, path: &Path<'tcx>, hir_id: HirId) {
+        if !self.skip {
+            check_path(cx, &self.policy, path, hir_id);
         }
     }
 }
