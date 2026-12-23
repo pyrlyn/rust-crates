@@ -7,3 +7,9 @@ ignores:
   - rule: unpinned-uses
     uses: pyrlyn/ci/*@main
     reason: Organization-maintained shared workflows intentionally follow main.
+  - rule: cache-poisoning
+    uses: Swatinem/rust-cache@*
+    reason: The rust jobs run only `cargo publish --dry-run`; nothing they build is published. Releases go through publish-crates.yml.
+  - rule: cache-poisoning
+    uses: jdx/mise-action@*
+    reason: The rust jobs run only `cargo publish --dry-run`; nothing they build is published. Releases go through publish-crates.yml.
