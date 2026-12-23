@@ -5,7 +5,7 @@ If an AGENTS.md or CLAUDE.md exists higher in the tree, follow it too; on confli
 Rust plugin manager inside `pyrlyn/crates`: its crates are members of the root workspace (root
 `Cargo.lock`, `rust-toolchain.toml` and `[workspace.dependencies]`), released one crate at a time
 through the root release path (root README, "Release order"). The `mise.toml` tasks here run from
-this directory. CI: the root `rust` job in `.github/workflows/ci.yml` (the shared `ci-rust.yml`).
+this directory. CI: the root `rust / <target>` jobs in `.github/workflows/ci.yml` (generated from `ci/cue/ci.cue`).
 Read [design.md](design.md) (architecture, decisions D1–D27, security model) before changing
 design; [research.md](research.md) records why alternatives were rejected. Tasks live in
 [plan.md](plan.md) / [todo.md](todo.md), finished ones in [done.md](done.md).

@@ -9,6 +9,7 @@ rust = { version = "1.99.1", profile = "minimal", components = "rustfmt,clippy,r
 "github:jdx/jactionlint" = "2.0.2" # the pre-push hook and `mise x -- jactionlint`; the local mise registry lacks the short name
 hk = "2.5.0" # runs jactionlint as a pre-push hook (hk.pkl); `mise x -- hk install --mise`
 shellcheck = "0.11.0" # used by jactionlint for run: scripts; the global mise shim has no version without a pin
+cue = "0.18.0" # generates .github/workflows/ci.yml from ci/cue (`mise run ci:gen`)
 
 [env]
 # mold as the Linux linker only where mise has installed it (clang is the driver, mold is not one):
@@ -21,5 +22,14 @@ CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_RUSTFLAGS = "{% if os() == 'linux' and ge
 # sccache as the rustc wrapper only where mise has it installed; empty means no wrapper (CI jobs
 # that install just Rust, Windows, machines without the tool). Not in .cargo/config.toml: there a
 # missing sccache would break every build. The probe variable stops `mise which` from recursing
-# into this same template. CI uses the shared pyrlyn/ci workflow for its optional R2 backend.
+# into this same template. CI adds the optional R2 backend in its own step (ci/cue/ci.cue).
 RUSTC_WRAPPER = "{% if os() != 'windows' and get_env(name='MISE_SCCACHE_PROBE', default='') == '' %}{{ exec(command='MISE_SCCACHE_PROBE=1 \"' ~ mise_bin ~ '\" which sccache 2>/dev/null || true') }}{% endif %}"
+
+# CI workflow (ci/cue). .github/workflows/ci.yml is generated; never edit it.
+[tasks."ci:gen"]
+description = "Vet ci/cue and regenerate .github/workflows/ci.yml"
+run = "bash scripts/ci/cue-ci.sh gen"
+
+[tasks."ci:check"]
+description = "Vet ci/cue, regenerate the workflow and fail when it differs from the committed file"
+run = "bash scripts/ci/cue-ci.sh check"
