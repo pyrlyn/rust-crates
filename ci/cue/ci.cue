@@ -58,6 +58,7 @@ _testCommand: """
 	  cargo publish --dry-run -p gettext-catalog --locked
 	  cargo publish --dry-run -p text-sanitize --locked
 	  cargo publish --dry-run -p llm-testkit --locked
+	  cargo publish --dry-run -p sqlitex-vector --locked
 	  cargo publish --dry-run -p sqlite-change-feed --locked
 	  cargo publish --dry-run -p abi-drift --locked
 	  cargo publish --dry-run -p keychain-secret --locked
