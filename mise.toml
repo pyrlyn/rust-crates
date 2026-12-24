@@ -9,7 +9,7 @@ rust = { version = "1.99.1", profile = "minimal", components = "rustfmt,clippy,r
 "github:jdx/jactionlint" = "2.0.2" # the pre-push hook and `mise x -- jactionlint`; the local mise registry lacks the short name
 hk = "2.5.0" # runs jactionlint as a pre-push hook (hk.pkl); `mise x -- hk install --mise`
 shellcheck = "0.11.0" # used by jactionlint for run: scripts; the global mise shim has no version without a pin
-cue = "0.18.0" # generates .github/workflows/ci.yml from ci/cue (`mise run ci:gen`)
+cue = "0.18.0" # generates .github/workflows/{ci,ci-command}.yml from ci/cue (`mise run ci:gen`)
 
 [env]
 # mold as the Linux linker only where mise has installed it (clang is the driver, mold is not one):
@@ -27,9 +27,9 @@ RUSTC_WRAPPER = "{% if os() != 'windows' and get_env(name='MISE_SCCACHE_PROBE', 
 
 # CI workflow (ci/cue). .github/workflows/ci.yml is generated; never edit it.
 [tasks."ci:gen"]
-description = "Vet ci/cue and regenerate .github/workflows/ci.yml"
+description = "Vet ci/cue and regenerate .github/workflows/{ci,ci-command}.yml"
 run = "bash scripts/ci/cue-ci.sh gen"
 
 [tasks."ci:check"]
-description = "Vet ci/cue, regenerate the workflow and fail when it differs from the committed file"
+description = "Vet ci/cue, regenerate the workflows and fail when they differ from the committed files"
 run = "bash scripts/ci/cue-ci.sh check"
