@@ -1,6 +1,12 @@
-// GitHub Actions CI of rust-crates. .github/workflows/ci.yml is generated from this package with
-// `mise run ci:gen`; `mise run ci:check` fails when it differs from the committed file. Edit this
-// file, never the YAML.
+// GitHub Actions CI of rust-crates. .github/workflows/ci.yml and ci-command.yml are generated from
+// this package with `mise run ci:gen`; `mise run ci:check` fails when they differ from the committed
+// files. Edit this file, never the YAML.
+//
+// Order: the linters and other checks, then the Linux tests, then macOS and Windows. A failed job
+// stops the rest. A pull request starts CI once, when it is opened or marked ready for review;
+// drafts and later pushes start nothing. Comment `/ci` or `run ci` on the pull request to run it for
+// the last commit. GitHub does not count such a run on the pull request, so `manual-result` copies
+// its result to the commit, the required checks included.
 //
 // One workflow carries every check the protect-main ruleset requires (`commits`, `rust / plan`,
 // `rust / fmt`, `rust / <target>` and `pipeline / gate`), so the ruleset keeps its names. The
@@ -24,8 +30,22 @@ _uses: {for k, p in _pins {(k): "\(p.repo)@\(p.sha)"}}
 
 _semgrepImage: "semgrep/semgrep@sha256:acaac22ffc7b7cc5926de0751b223bce0b2491c33d18422fa72f632c78d81198"
 
+// Shared workflows and the stop action of pyrlyn/ci, at one commit.
+_ciSha: "6ef9d2e4bb1b1e1bcd3b33fad962d0de7e29d106"
+
 // Draft pull requests skip every job until marked ready (the trigger lists ready_for_review).
 _notDraft: "github.event_name != 'pull_request' || !github.event.pull_request.draft"
+
+// Last step of a job that has others beside it: a failure cancels the whole run. The job needs
+// `actions: write`.
+_stopRun: {
+	if:   "failure()"
+	uses: "pyrlyn/ci/.github/actions/stop-run@\(_ciSha)"
+}
+_stopPermissions: {
+	contents: "read"
+	actions:  "write"
+}
 
 // SKIP_CI_TESTS=true skips only the steps that run tests (a notice says so).
 _testsSkipped: "vars.SKIP_CI_TESTS == 'true' || env.SKIP_CI_TESTS == 'true'"
@@ -42,6 +62,74 @@ _pinnedRust: {
 		  || { echo "rustc is not the pinned Rust $RUST_VERSION" >&2; exit 1; }
 		"""
 }
+
+// What a job that compiles the workspace does first. It needs `plan` and the TARGET variable.
+_rustSetup: [
+	shared.#Checkout & {with: "persist-credentials": false},
+	// mise.toml's [env] makes sccache the rustc wrapper where mise installed it; sccache
+	// has no Windows build in mise.toml, so Windows compiles without it.
+	shared.#MiseInstall & {with: install_args: "rust ${{ runner.os != 'Windows' && 'sccache' || '' }}"},
+	_pinnedRust,
+	{
+		uses: _uses.rustCache
+		with: {
+			key:       "${{ env.TARGET }}"
+			"save-if": "${{ github.ref == 'refs/heads/main' }}"
+		}
+	},
+	{
+		// The shared Cloudflare R2 bucket backs sccache when the secrets are there. Pull
+		// requests and manual runs of a branch only read it. Without the secrets (fork pull requests, Dependabot) the
+		// wrapper is turned off and the build runs uncached. The secrets reach later steps
+		// through GITHUB_ENV because the sccache server cargo starts reads its environment.
+		name: "sccache (R2)"
+		if:   "runner.os != 'Windows'"
+		env: {
+			R2_ACCESS_KEY_ID:     "${{ secrets.R2_ACCESS_KEY_ID }}"
+			R2_SECRET_ACCESS_KEY: "${{ secrets.R2_SECRET_ACCESS_KEY }}"
+			SCCACHE_BUCKET:       "${{ vars.SCCACHE_BUCKET }}"
+			SCCACHE_ENDPOINT:     "${{ vars.SCCACHE_ENDPOINT }}"
+			SCCACHE_S3_RW_MODE:   "${{ github.ref != 'refs/heads/main' && 'READ_ONLY' || 'READ_WRITE' }}"
+		}
+		run: """
+			if [ -z "$R2_ACCESS_KEY_ID" ] || [ -z "$R2_SECRET_ACCESS_KEY" ] || [ -z "$SCCACHE_BUCKET" ] || [ -z "$SCCACHE_ENDPOINT" ]; then
+			  echo "RUSTC_WRAPPER=" >> "$GITHUB_ENV"
+			  echo "::notice title=sccache::no R2 credentials, building without sccache"
+			  exit 0
+			fi
+			# A cache that cannot start (a missing bucket, bad credentials) must not fail the
+			# build: start the server once here and fall back to no wrapper if it fails.
+			export SCCACHE_REGION=auto AWS_ACCESS_KEY_ID="$R2_ACCESS_KEY_ID" AWS_SECRET_ACCESS_KEY="$R2_SECRET_ACCESS_KEY"
+			if ! sccache --start-server; then
+			  echo "RUSTC_WRAPPER=" >> "$GITHUB_ENV"
+			  echo "::warning title=sccache::the R2 cache did not start, building without sccache"
+			  exit 0
+			fi
+			{
+			  # sccache cannot cache incremental builds.
+			  echo "CARGO_INCREMENTAL=0"
+			  echo "SCCACHE_BUCKET=$SCCACHE_BUCKET"
+			  echo "SCCACHE_ENDPOINT=$SCCACHE_ENDPOINT"
+			  echo "SCCACHE_REGION=auto"
+			  echo "SCCACHE_S3_RW_MODE=$SCCACHE_S3_RW_MODE"
+			  echo "AWS_ACCESS_KEY_ID=$R2_ACCESS_KEY_ID"
+			  echo "AWS_SECRET_ACCESS_KEY=$R2_SECRET_ACCESS_KEY"
+			} >> "$GITHUB_ENV"
+			"""
+	},
+	{
+		// speech-capture links ALSA through cpal's alsa-sys on Linux. plugwright's tests
+		// build Wasm plugins on every target, and mise's Rust does not bring that target.
+		name: "Setup"
+		run: """
+			if [ "$RUNNER_OS" = Linux ]; then
+			  sudo apt-get update
+			  sudo apt-get install -y --no-install-recommends libasound2-dev pkg-config
+			fi
+			rustup target add wasm32-unknown-unknown
+			"""
+	},
+]
 
 // Publish dry-runs cover release-ready crates; feature-specific tests run on Linux x86_64 only.
 _testCommand: """
@@ -103,17 +191,57 @@ _testCommand: """
 	fi
 	"""
 
+_clippy: "cargo clippy --workspace --all-targets --locked -- -D warnings"
+
+_sccacheStats: {
+	name: "sccache stats"
+	if:   "always() && env.RUSTC_WRAPPER != ''"
+	run:  "sccache --show-stats || true"
+}
+
+// The jobs of the first stage.
+_linters: ["commits", "plan", "fmt", "clippy", "jactionlint", "cue", "codeql", "semgrep"]
+
+// clippy, check and tests per target: Linux x86_64 and aarch64, macOS aarch64, Windows x86_64.
+// Intel macOS is not supported. Each target builds and tests on its own runner.
+_rustTarget: {
+	name:              "rust / ${{ matrix.target }}"
+	"runs-on":         "${{ matrix.os }}"
+	"timeout-minutes": 60
+	env: TARGET: "${{ matrix.target }}"
+	defaults: run: shell: "bash"
+	steps: [
+		for step in _rustSetup {step},
+		{
+			// The `clippy` job did this one.
+			name: "clippy"
+			if:   "matrix.target != 'x86_64-unknown-linux-gnu'"
+			run:  _clippy
+		},
+		{name: "check", run: "cargo check --workspace --all-targets --locked"},
+		{
+			name: "tests skipped (SKIP_CI_TESTS)"
+			if:   _testsSkipped
+			run:  "echo \"::notice title=SKIP_CI_TESTS::tests skipped by SKIP_CI_TESTS\""
+		},
+		{name: "test", if: _testsRun, run: _testCommand},
+		_sccacheStats,
+	]
+	...
+}
+
 workflows: ci: githubactions.#Workflow & {
 	name: "ci"
 	on: {
-		push: branches: ["main"]
-		pull_request: types: ["opened", "synchronize", "reopened", "ready_for_review"]
-		schedule: [{cron: "17 4 * * 1"}]
+		push: branches:      ["main"]
+		pull_request: types: ["opened", "reopened", "ready_for_review"]
+		schedule:          [{cron: "17 4 * * 1"}]
 		workflow_dispatch: {}
 	}
+	// A pull request and the manual runs of its branch share a group. Runs of main wait in a queue.
 	concurrency: {
-		group:                "ci-${{ github.event.pull_request.number || github.ref }}"
-		"cancel-in-progress": "${{ github.event_name == 'pull_request' }}"
+		group:                "ci-${{ github.event.pull_request.head.label || format('{0}:{1}', github.repository_owner, github.ref_name) }}"
+		"cancel-in-progress": "${{ github.ref != 'refs/heads/main' }}"
 	}
 	env: {
 		CARGO_TERM_COLOR: "always"
@@ -125,17 +253,18 @@ workflows: ci: githubactions.#Workflow & {
 	jobs: {
 		// release-plz derives the next version and the changelog from these messages, so a pull
 		// request's subjects are linted here. Pushes to main skip this: every commit there arrived
-		// through a pull request that already passed it.
+		// through a pull request that already passed it. A manual run compares with the default branch.
 		commits: {
 			name:              "commits"
-			if:                "github.event_name == 'pull_request' && !github.event.pull_request.draft"
+			if:                "github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && !github.event.pull_request.draft)"
 			"runs-on":         "ubuntu-latest"
 			"timeout-minutes": 10
+			permissions:       _stopPermissions
 			steps: [
 				shared.#Checkout & {with: {"fetch-depth": 0, "persist-credentials": false}},
 				{
 					name: "Conventional commits"
-					env: BASE_REF: "${{ github.base_ref }}"
+					env: BASE_REF: "${{ github.base_ref || github.event.repository.default_branch }}"
 					run: """
 						base="origin/$BASE_REF"
 						# A range that does not resolve must be an error: rev-list would
@@ -161,6 +290,7 @@ workflows: ci: githubactions.#Workflow & {
 						exit $bad
 						"""
 				},
+				_stopRun,
 			]
 		}
 
@@ -171,6 +301,7 @@ workflows: ci: githubactions.#Workflow & {
 			if:                _notDraft
 			"runs-on":         "ubuntu-latest"
 			"timeout-minutes": 5
+			permissions:       _stopPermissions
 			outputs: rust: "${{ steps.pin.outputs.rust }}"
 			steps: [
 				shared.#Checkout & {with: "persist-credentials": false},
@@ -193,119 +324,68 @@ workflows: ci: githubactions.#Workflow & {
 						PY
 						"""
 				},
+				_stopRun,
 			]
 		}
 
 		fmt: {
 			name:              "rust / fmt"
-			needs: ["plan"]
+			needs:             ["plan"]
 			"runs-on":         "ubuntu-latest"
 			"timeout-minutes": 15
+			permissions:       _stopPermissions
 			steps: [
 				shared.#Checkout & {with: "persist-credentials": false},
 				shared.#MiseInstall & {with: install_args: "rust"},
 				_pinnedRust,
 				{run: "cargo fmt --all --check"},
+				_stopRun,
 			]
 		}
 
-		// clippy, check and tests per target: Linux x86_64 and aarch64, macOS aarch64, Windows
-		// x86_64. Intel macOS is not supported. Each target builds and tests on its own runner.
-		rust: {
-			name:              "rust / ${{ matrix.target }}"
-			needs: ["plan"]
-			"runs-on":         "${{ matrix.os }}"
+		// clippy of the Linux x86_64 build, before any test starts. The other targets compile other
+		// code, so their jobs below run clippy too.
+		clippy: {
+			name:              "rust / clippy"
+			needs:             ["plan"]
+			"runs-on":         "ubuntu-latest"
 			"timeout-minutes": 60
-			strategy: {
-				"fail-fast": false
-				matrix: include: [
-					{os: "ubuntu-latest", target:    "x86_64-unknown-linux-gnu"},
-					{os: "ubuntu-24.04-arm", target: "aarch64-unknown-linux-gnu"},
-					{os: "macos-latest", target:     "aarch64-apple-darwin"},
-					{os: "windows-latest", target:   "x86_64-pc-windows-msvc"},
-				]
-			}
-			env: TARGET: "${{ matrix.target }}"
+			permissions:       _stopPermissions
+			env: TARGET: "x86_64-unknown-linux-gnu"
 			defaults: run: shell: "bash"
 			steps: [
-				shared.#Checkout & {with: "persist-credentials": false},
-				// mise.toml's [env] makes sccache the rustc wrapper where mise installed it; sccache
-				// has no Windows build in mise.toml, so Windows compiles without it.
-				shared.#MiseInstall & {with: install_args: "rust ${{ runner.os != 'Windows' && 'sccache' || '' }}"},
-				_pinnedRust,
-				{
-					uses: _uses.rustCache
-					with: {
-						key:       "${{ matrix.target }}"
-						"save-if": "${{ github.ref == 'refs/heads/main' }}"
-					}
-				},
-				{
-					// The shared Cloudflare R2 bucket backs sccache when the secrets are there. Pull
-					// requests only read it. Without the secrets (fork pull requests, Dependabot) the
-					// wrapper is turned off and the build runs uncached. The secrets reach later steps
-					// through GITHUB_ENV because the sccache server cargo starts reads its environment.
-					name: "sccache (R2)"
-					if:   "runner.os != 'Windows'"
-					env: {
-						R2_ACCESS_KEY_ID:     "${{ secrets.R2_ACCESS_KEY_ID }}"
-						R2_SECRET_ACCESS_KEY: "${{ secrets.R2_SECRET_ACCESS_KEY }}"
-						SCCACHE_BUCKET:       "${{ vars.SCCACHE_BUCKET }}"
-						SCCACHE_ENDPOINT:     "${{ vars.SCCACHE_ENDPOINT }}"
-						SCCACHE_S3_RW_MODE:   "${{ github.event_name == 'pull_request' && 'READ_ONLY' || 'READ_WRITE' }}"
-					}
-					run: """
-						if [ -z "$R2_ACCESS_KEY_ID" ] || [ -z "$R2_SECRET_ACCESS_KEY" ] || [ -z "$SCCACHE_BUCKET" ] || [ -z "$SCCACHE_ENDPOINT" ]; then
-						  echo "RUSTC_WRAPPER=" >> "$GITHUB_ENV"
-						  echo "::notice title=sccache::no R2 credentials, building without sccache"
-						  exit 0
-						fi
-						# A cache that cannot start (a missing bucket, bad credentials) must not fail the
-						# build: start the server once here and fall back to no wrapper if it fails.
-						export SCCACHE_REGION=auto AWS_ACCESS_KEY_ID="$R2_ACCESS_KEY_ID" AWS_SECRET_ACCESS_KEY="$R2_SECRET_ACCESS_KEY"
-						if ! sccache --start-server; then
-						  echo "RUSTC_WRAPPER=" >> "$GITHUB_ENV"
-						  echo "::warning title=sccache::the R2 cache did not start, building without sccache"
-						  exit 0
-						fi
-						{
-						  # sccache cannot cache incremental builds.
-						  echo "CARGO_INCREMENTAL=0"
-						  echo "SCCACHE_BUCKET=$SCCACHE_BUCKET"
-						  echo "SCCACHE_ENDPOINT=$SCCACHE_ENDPOINT"
-						  echo "SCCACHE_REGION=auto"
-						  echo "SCCACHE_S3_RW_MODE=$SCCACHE_S3_RW_MODE"
-						  echo "AWS_ACCESS_KEY_ID=$R2_ACCESS_KEY_ID"
-						  echo "AWS_SECRET_ACCESS_KEY=$R2_SECRET_ACCESS_KEY"
-						} >> "$GITHUB_ENV"
-						"""
-				},
-				{
-					// speech-capture links ALSA through cpal's alsa-sys on Linux. plugwright's tests
-					// build Wasm plugins on every target, and mise's Rust does not bring that target.
-					name: "Setup"
-					run: """
-						if [ "$RUNNER_OS" = Linux ]; then
-						  sudo apt-get update
-						  sudo apt-get install -y --no-install-recommends libasound2-dev pkg-config
-						fi
-						rustup target add wasm32-unknown-unknown
-						"""
-				},
-				{name: "clippy", run: "cargo clippy --workspace --all-targets --locked -- -D warnings"},
-				{name: "check", run: "cargo check --workspace --all-targets --locked"},
-				{
-					name: "tests skipped (SKIP_CI_TESTS)"
-					if:   _testsSkipped
-					run:  "echo \"::notice title=SKIP_CI_TESTS::tests skipped by SKIP_CI_TESTS\""
-				},
-				{name: "test", if: _testsRun, run: _testCommand},
-				{
-					name: "sccache stats"
-					if:   "always() && env.RUSTC_WRAPPER != ''"
-					run:  "sccache --show-stats || true"
-				},
+				for step in _rustSetup {step},
+				{name: "clippy", run: _clippy},
+				_sccacheStats,
+				_stopRun,
 			]
+		}
+
+		// Check and tests on Linux. `commits` is skipped on pushes, so `needs` alone would skip this
+		// job there.
+		rust: _rustTarget & {
+			needs: _linters
+			if:    "!failure() && !cancelled() && (\(_notDraft))"
+			strategy: {
+				"fail-fast": true
+				matrix: include: [
+					{os: "ubuntu-latest", target: "x86_64-unknown-linux-gnu"},
+					{os: "ubuntu-24.04-arm", target: "aarch64-unknown-linux-gnu"},
+				]
+			}
+		}
+
+		// macOS and Windows, only after Linux passed.
+		"rust-desktop": _rustTarget & {
+			needs: ["plan", "rust"]
+			if:    "!cancelled() && needs.rust.result == 'success'"
+			strategy: {
+				"fail-fast": true
+				matrix: include: [
+					{os: "macos-latest", target: "aarch64-apple-darwin"},
+					{os: "windows-latest", target: "x86_64-pc-windows-msvc"},
+				]
+			}
 		}
 
 		// The workflow lint the pre-push hook (hk.pkl) runs, with .github/jactionlint.yaml and its
@@ -315,11 +395,13 @@ workflows: ci: githubactions.#Workflow & {
 			if:                _notDraft
 			"runs-on":         "ubuntu-latest"
 			"timeout-minutes": 10
+			permissions:       _stopPermissions
 			steps: [
 				shared.#Checkout & {with: "persist-credentials": false},
 				shared.#MiseInstall & {with: install_args: "github:jdx/jactionlint shellcheck"},
 				{run: "jactionlint --color"},
 				{name: "Release helper tests", run: "python3 .github/scripts/test_release.py"},
+				_stopRun,
 			]
 		}
 
@@ -329,6 +411,7 @@ workflows: ci: githubactions.#Workflow & {
 			if:                _notDraft
 			"runs-on":         "ubuntu-latest"
 			"timeout-minutes": 10
+			permissions:       _stopPermissions
 			steps: [
 				shared.#Checkout & {with: "persist-credentials": false},
 				shared.#MiseInstall & {with: install_args: "cue"},
@@ -337,6 +420,7 @@ workflows: ci: githubactions.#Workflow & {
 					env: MISE_TASK_RUN_AUTO_INSTALL: "false"
 					run: "mise run ci:check"
 				},
+				_stopRun,
 			]
 		}
 
@@ -348,11 +432,11 @@ workflows: ci: githubactions.#Workflow & {
 			"timeout-minutes": 60
 			permissions: {
 				contents:          "read"
-				actions:           "read"
+				actions:           "write"
 				"security-events": "write"
 			}
 			strategy: {
-				"fail-fast": false
+				"fail-fast": true
 				matrix: language: ["actions", "rust"]
 			}
 			steps: [
@@ -366,6 +450,7 @@ workflows: ci: githubactions.#Workflow & {
 					}
 				},
 				{uses: _uses.codeqlAnalyze, with: category: "/language:${{ matrix.language }}"},
+				_stopRun,
 			]
 		}
 
@@ -376,7 +461,7 @@ workflows: ci: githubactions.#Workflow & {
 			"timeout-minutes": 30
 			permissions: {
 				contents:          "read"
-				actions:           "read"
+				actions:           "write"
 				"security-events": "write"
 			}
 			container: image: _semgrepImage
@@ -413,26 +498,82 @@ workflows: ci: githubactions.#Workflow & {
 						category:   "semgrep"
 					}
 				},
+				_stopRun,
 			]
 		}
 
 		// Required by the protect-main ruleset under the name the old reusable pipeline produced.
-		// It fails when any job above failed or was cancelled; `commits` is skipped on pushes.
+		// GitHub counts a skipped job as passed, so this job fails unless every job above succeeded.
+		// Only `commits` may be skipped, on pushes and scheduled runs.
 		gate: {
 			name:              "pipeline / gate"
 			"runs-on":         "ubuntu-latest"
 			"timeout-minutes": 5
-			needs: ["commits", "plan", "fmt", "rust", "jactionlint", "cue", "codeql", "semgrep"]
-			if:    "always() && (\(_notDraft))"
+			needs:             [for j in _linters {j}, "rust", "rust-desktop"]
+			if:                "always() && (\(_notDraft))"
 			steps: [{
 				name: "Required jobs passed"
-				env: RESULTS: "${{ join(needs.*.result, ' ') }}"
+				env: {
+					NEEDS:        "${{ toJSON(needs) }}"
+					COMMITS_SKIP: "${{ github.event_name == 'push' || github.event_name == 'schedule' }}"
+				}
 				run: """
-					for r in $RESULTS; do
-					  case "$r" in success | skipped) ;; *) echo "::error::a required job ended with: $r"; exit 1 ;; esac
-					done
+					bad=$(jq -r --arg skip "$COMMITS_SKIP" '
+					  to_entries[]
+					  | select(.value.result != "success")
+					  | select((.key == "commits" and .value.result == "skipped" and $skip == "true") | not)
+					  | "\\(.key): \\(.value.result)"' <<<"$NEEDS")
+					if [ -n "$bad" ]; then
+					  echo "$bad"
+					  echo "::error::a required job did not succeed"
+					  exit 1
+					fi
 					"""
 			}]
 		}
+
+		"manual-result": {
+			name:  "manual result"
+			needs: [for j in _linters {j}, "rust", "rust-desktop", "gate"]
+			if:    "always() && github.event_name == 'workflow_dispatch'"
+			permissions: statuses: "write"
+			uses: "pyrlyn/ci/.github/workflows/ci-report.yml@\(_ciSha)"
+			with: {
+				needs: "${{ toJSON(needs) }}"
+				required: """
+					pipeline / gate=gate
+					rust / plan=plan
+					rust / fmt=fmt
+					rust / x86_64-unknown-linux-gnu=rust
+					rust / aarch64-unknown-linux-gnu=rust
+					rust / aarch64-apple-darwin=rust-desktop
+					rust / x86_64-pc-windows-msvc=rust-desktop
+					commits=commits
+					"""
+			}
+		}
+	}
+}
+
+// Comment `/ci`, `run ci` or `запусти ci` on a pull request to run ci.yml for its last commit.
+// Needs write access to the repository. GitHub starts this workflow from the default branch. The
+// shared workflow checks the author's access and never runs code of the pull request.
+workflows: "ci-command": githubactions.#Workflow & {
+	name: "CI command"
+	on: issue_comment: types: ["created"]
+	permissions: {}
+	// One group per comment, so that a later comment never drops the command.
+	concurrency: {
+		group:                "ci-command-${{ github.event.comment.id }}"
+		"cancel-in-progress": true
+	}
+	jobs: command: {
+		permissions: {
+			actions:         "write"
+			contents:        "read"
+			"pull-requests": "write"
+			statuses:        "write"
+		}
+		uses: "pyrlyn/ci/.github/workflows/ci-command.yml@\(_ciSha)"
 	}
 }

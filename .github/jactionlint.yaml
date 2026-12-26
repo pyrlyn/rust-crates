@@ -4,6 +4,9 @@
 baseline: auto
 
 ignores:
+  - rule: dangerous-triggers
+    file: .github/workflows/ci-command.yml
+    reason: The shared workflow checks the access of the comment's author and never runs code of the pull request.
   - rule: unpinned-uses
     uses: pyrlyn/ci/*@main
     reason: Organization-maintained shared workflows intentionally follow main.

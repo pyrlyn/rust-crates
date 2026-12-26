@@ -9,24 +9,26 @@ name: ci
   pull_request:
     types:
       - opened
-      - synchronize
       - reopened
       - ready_for_review
   schedule:
     - cron: 17 4 * * 1
   workflow_dispatch: {}
 concurrency:
-  group: ci-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: ci-${{ github.event.pull_request.head.label || format('{0}:{1}', github.repository_owner, github.ref_name) }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 env:
   CARGO_TERM_COLOR: always
   MISE_AUTO_INSTALL: "false"
 jobs:
   commits:
     name: commits
-    if: github.event_name == 'pull_request' && !github.event.pull_request.draft
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && !github.event.pull_request.draft)
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -34,7 +36,7 @@ jobs:
           persist-credentials: false
       - name: Conventional commits
         env:
-          BASE_REF: ${{ github.base_ref }}
+          BASE_REF: ${{ github.base_ref || github.event.repository.default_branch }}
         run: |-
           base="origin/$BASE_REF"
           # A range that does not resolve must be an error: rev-list would
@@ -58,11 +60,16 @@ jobs:
             fi
           done
           exit $bad
+      - if: failure()
+        uses: pyrlyn/ci/.github/actions/stop-run@6ef9d2e4bb1b1e1bcd3b33fad962d0de7e29d106
   plan:
     name: rust / plan
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: write
     outputs:
       rust: ${{ steps.pin.outputs.rust }}
     steps:
@@ -85,12 +92,17 @@ jobs:
               sys.exit(f"mise.toml pins Rust {mise}, rust-toolchain.toml {channel}")
           print(f"rust={mise}")
           PY
+      - if: failure()
+        uses: pyrlyn/ci/.github/actions/stop-run@6ef9d2e4bb1b1e1bcd3b33fad962d0de7e29d106
   fmt:
     name: rust / fmt
     needs:
       - plan
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -107,26 +119,19 @@ jobs:
           rustc --version | grep -q "^rustc $RUST_VERSION " \
             || { echo "rustc is not the pinned Rust $RUST_VERSION" >&2; exit 1; }
       - run: cargo fmt --all --check
-  rust:
-    name: rust / ${{ matrix.target }}
+      - if: failure()
+        uses: pyrlyn/ci/.github/actions/stop-run@6ef9d2e4bb1b1e1bcd3b33fad962d0de7e29d106
+  clippy:
+    name: rust / clippy
     needs:
       - plan
-    runs-on: ${{ matrix.os }}
+    runs-on: ubuntu-latest
     timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: ubuntu-latest
-            target: x86_64-unknown-linux-gnu
-          - os: ubuntu-24.04-arm
-            target: aarch64-unknown-linux-gnu
-          - os: macos-latest
-            target: aarch64-apple-darwin
-          - os: windows-latest
-            target: x86_64-pc-windows-msvc
+    permissions:
+      contents: read
+      actions: write
     env:
-      TARGET: ${{ matrix.target }}
+      TARGET: x86_64-unknown-linux-gnu
     defaults:
       run:
         shell: bash
@@ -136,8 +141,8 @@ jobs:
           persist-credentials: false
       - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
         with:
-          version: "2026.11.14"
           install_args: rust ${{ runner.os != 'Windows' && 'sccache' || '' }}
+          version: "2026.11.14"
       - name: Check the pinned Rust
         env:
           RUST_VERSION: ${{ needs.plan.outputs.rust }}
@@ -147,7 +152,7 @@ jobs:
             || { echo "rustc is not the pinned Rust $RUST_VERSION" >&2; exit 1; }
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
         with:
-          key: ${{ matrix.target }}
+          key: ${{ env.TARGET }}
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: sccache (R2)
         if: runner.os != 'Windows'
@@ -156,7 +161,7 @@ jobs:
           R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
           SCCACHE_BUCKET: ${{ vars.SCCACHE_BUCKET }}
           SCCACHE_ENDPOINT: ${{ vars.SCCACHE_ENDPOINT }}
-          SCCACHE_S3_RW_MODE: ${{ github.event_name == 'pull_request' && 'READ_ONLY' || 'READ_WRITE' }}
+          SCCACHE_S3_RW_MODE: ${{ github.ref != 'refs/heads/main' && 'READ_ONLY' || 'READ_WRITE' }}
         run: |-
           if [ -z "$R2_ACCESS_KEY_ID" ] || [ -z "$R2_SECRET_ACCESS_KEY" ] || [ -z "$SCCACHE_BUCKET" ] || [ -z "$SCCACHE_ENDPOINT" ]; then
             echo "RUSTC_WRAPPER=" >> "$GITHUB_ENV"
@@ -189,6 +194,248 @@ jobs:
           fi
           rustup target add wasm32-unknown-unknown
       - name: clippy
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - name: sccache stats
+        if: always() && env.RUSTC_WRAPPER != ''
+        run: sccache --show-stats || true
+      - if: failure()
+        uses: pyrlyn/ci/.github/actions/stop-run@6ef9d2e4bb1b1e1bcd3b33fad962d0de7e29d106
+  rust:
+    name: rust / ${{ matrix.target }}
+    needs:
+      - commits
+      - plan
+      - fmt
+      - clippy
+      - jactionlint
+      - cue
+      - codeql
+      - semgrep
+    if: '!failure() && !cancelled() && (github.event_name != ''pull_request'' || !github.event.pull_request.draft)'
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - os: ubuntu-latest
+            target: x86_64-unknown-linux-gnu
+          - os: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-gnu
+    timeout-minutes: 60
+    env:
+      TARGET: ${{ matrix.target }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+        with:
+          install_args: rust ${{ runner.os != 'Windows' && 'sccache' || '' }}
+          version: "2026.11.14"
+      - name: Check the pinned Rust
+        env:
+          RUST_VERSION: ${{ needs.plan.outputs.rust }}
+        run: |-
+          rustc --version
+          rustc --version | grep -q "^rustc $RUST_VERSION " \
+            || { echo "rustc is not the pinned Rust $RUST_VERSION" >&2; exit 1; }
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+        with:
+          key: ${{ env.TARGET }}
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: sccache (R2)
+        if: runner.os != 'Windows'
+        env:
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          SCCACHE_BUCKET: ${{ vars.SCCACHE_BUCKET }}
+          SCCACHE_ENDPOINT: ${{ vars.SCCACHE_ENDPOINT }}
+          SCCACHE_S3_RW_MODE: ${{ github.ref != 'refs/heads/main' && 'READ_ONLY' || 'READ_WRITE' }}
+        run: |-
+          if [ -z "$R2_ACCESS_KEY_ID" ] || [ -z "$R2_SECRET_ACCESS_KEY" ] || [ -z "$SCCACHE_BUCKET" ] || [ -z "$SCCACHE_ENDPOINT" ]; then
+            echo "RUSTC_WRAPPER=" >> "$GITHUB_ENV"
+            echo "::notice title=sccache::no R2 credentials, building without sccache"
+            exit 0
+          fi
+          # A cache that cannot start (a missing bucket, bad credentials) must not fail the
+          # build: start the server once here and fall back to no wrapper if it fails.
+          export SCCACHE_REGION=auto AWS_ACCESS_KEY_ID="$R2_ACCESS_KEY_ID" AWS_SECRET_ACCESS_KEY="$R2_SECRET_ACCESS_KEY"
+          if ! sccache --start-server; then
+            echo "RUSTC_WRAPPER=" >> "$GITHUB_ENV"
+            echo "::warning title=sccache::the R2 cache did not start, building without sccache"
+            exit 0
+          fi
+          {
+            # sccache cannot cache incremental builds.
+            echo "CARGO_INCREMENTAL=0"
+            echo "SCCACHE_BUCKET=$SCCACHE_BUCKET"
+            echo "SCCACHE_ENDPOINT=$SCCACHE_ENDPOINT"
+            echo "SCCACHE_REGION=auto"
+            echo "SCCACHE_S3_RW_MODE=$SCCACHE_S3_RW_MODE"
+            echo "AWS_ACCESS_KEY_ID=$R2_ACCESS_KEY_ID"
+            echo "AWS_SECRET_ACCESS_KEY=$R2_SECRET_ACCESS_KEY"
+          } >> "$GITHUB_ENV"
+      - name: Setup
+        run: |-
+          if [ "$RUNNER_OS" = Linux ]; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends libasound2-dev pkg-config
+          fi
+          rustup target add wasm32-unknown-unknown
+      - name: clippy
+        if: matrix.target != 'x86_64-unknown-linux-gnu'
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - name: check
+        run: cargo check --workspace --all-targets --locked
+      - name: tests skipped (SKIP_CI_TESTS)
+        if: vars.SKIP_CI_TESTS == 'true' || env.SKIP_CI_TESTS == 'true'
+        run: echo "::notice title=SKIP_CI_TESTS::tests skipped by SKIP_CI_TESTS"
+      - name: test
+        if: vars.SKIP_CI_TESTS != 'true' && env.SKIP_CI_TESTS != 'true'
+        run: |-
+          cargo test --workspace --locked
+          if [ "$TARGET" = x86_64-unknown-linux-gnu ]; then
+            cargo publish --dry-run -p file-backup --locked
+            cargo publish --dry-run -p change-preview --locked
+            cargo publish --dry-run -p operation-icons --locked
+            cargo publish --dry-run -p fs-kit --locked
+            cargo publish --dry-run -p wasm-plugin-host --locked
+            cargo publish --dry-run -p telemetry-setup --locked
+            # The workspace run builds default features only; OTLP export is opt-in.
+            cargo test -p telemetry-setup --features otlp --locked
+            cargo publish --dry-run -p gettext-catalog --locked
+            cargo publish --dry-run -p text-sanitize --locked
+            cargo publish --dry-run -p llm-testkit --locked
+            cargo publish --dry-run -p sqlite-change-feed --locked
+            cargo publish --dry-run -p abi-drift --locked
+            cargo publish --dry-run -p keychain-secret --locked
+            # injecta needs injecta-macros on crates.io first (exact path+version dep),
+            # so only the macros crate can dry-run until its first release.
+            cargo publish --dry-run -p injecta-macros --locked
+            cargo publish --dry-run -p sccache-r2 --locked
+            cargo publish --dry-run -p app-home --locked
+            cargo publish --dry-run -p shell-completions --locked
+            bash scripts/tests/release-current.sh
+            # A host with its own secret store and HTTP stack (Mailune) builds llm-http without
+            # its default features, so that build is tested and must not link the crates those
+            # features gate. The workspace run above only sees default features.
+            cargo test -p llm-http --no-default-features --locked
+            cargo clippy -p llm-http --no-default-features --all-targets --locked -- -D warnings
+            cargo test -p llm-http --no-default-features --features test-util --locked
+            if cargo tree -p llm-http --no-default-features -e normal --target all --prefix none --locked \
+              | grep -E '^(keyring|reqwest|eventsource-stream) v'; then
+              echo "llm-http --no-default-features links a crate its features gate" >&2
+              exit 1
+            fi
+            # Mailune's browser build: llm-wire and the slim llm-http must compile for wasm.
+            cargo build -p llm-wire --target wasm32-unknown-unknown --locked
+            cargo build -p llm-http --no-default-features --target wasm32-unknown-unknown --locked
+            cargo publish --dry-run -p atomic-replace --locked
+            # plugwright (rust/plugwright/AGENTS.md): a native-only host must not pull the Wasm
+            # crates, the guest SDK must lint for Wasm, and the performance cases run once without
+            # budgets. The wasmer adapter has its own lockfile: `mise run test-wasmer` there.
+            cargo clippy -p plugwright-loader --no-default-features --all-targets --locked -- -D warnings
+            cargo clippy -p plugwright-sdk -p wasm-hello --target wasm32-unknown-unknown --locked -- -D warnings
+            cargo test -p plugwright-host --benches --locked
+            # iOS and Android hosts turn on `pulley` (wasmtime's interpreter); the workspace run
+            # above only sees default features.
+            cargo test -p wasm-plugin-host -p plugwright-extism \
+              --features wasm-plugin-host/pulley,plugwright-extism/pulley --locked
+            cargo clippy -p wasm-plugin-host -p plugwright-extism \
+              --features wasm-plugin-host/pulley,plugwright-extism/pulley --all-targets --locked -- -D warnings
+            # The first step of plugwright's release order (README); the rest need these on crates.io.
+            cargo publish --dry-run -p plugwright-abi --locked
+            cargo publish --dry-run -p plugwright-macros --locked
+            cargo publish --dry-run -p plugwright-packages --locked
+            cargo publish --dry-run -p plugwright-sandbox --locked
+          fi
+      - name: sccache stats
+        if: always() && env.RUSTC_WRAPPER != ''
+        run: sccache --show-stats || true
+  rust-desktop:
+    name: rust / ${{ matrix.target }}
+    needs:
+      - plan
+      - rust
+    if: '!cancelled() && needs.rust.result == ''success'''
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - os: macos-latest
+            target: aarch64-apple-darwin
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+    timeout-minutes: 60
+    env:
+      TARGET: ${{ matrix.target }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+        with:
+          install_args: rust ${{ runner.os != 'Windows' && 'sccache' || '' }}
+          version: "2026.11.14"
+      - name: Check the pinned Rust
+        env:
+          RUST_VERSION: ${{ needs.plan.outputs.rust }}
+        run: |-
+          rustc --version
+          rustc --version | grep -q "^rustc $RUST_VERSION " \
+            || { echo "rustc is not the pinned Rust $RUST_VERSION" >&2; exit 1; }
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+        with:
+          key: ${{ env.TARGET }}
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: sccache (R2)
+        if: runner.os != 'Windows'
+        env:
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          SCCACHE_BUCKET: ${{ vars.SCCACHE_BUCKET }}
+          SCCACHE_ENDPOINT: ${{ vars.SCCACHE_ENDPOINT }}
+          SCCACHE_S3_RW_MODE: ${{ github.ref != 'refs/heads/main' && 'READ_ONLY' || 'READ_WRITE' }}
+        run: |-
+          if [ -z "$R2_ACCESS_KEY_ID" ] || [ -z "$R2_SECRET_ACCESS_KEY" ] || [ -z "$SCCACHE_BUCKET" ] || [ -z "$SCCACHE_ENDPOINT" ]; then
+            echo "RUSTC_WRAPPER=" >> "$GITHUB_ENV"
+            echo "::notice title=sccache::no R2 credentials, building without sccache"
+            exit 0
+          fi
+          # A cache that cannot start (a missing bucket, bad credentials) must not fail the
+          # build: start the server once here and fall back to no wrapper if it fails.
+          export SCCACHE_REGION=auto AWS_ACCESS_KEY_ID="$R2_ACCESS_KEY_ID" AWS_SECRET_ACCESS_KEY="$R2_SECRET_ACCESS_KEY"
+          if ! sccache --start-server; then
+            echo "RUSTC_WRAPPER=" >> "$GITHUB_ENV"
+            echo "::warning title=sccache::the R2 cache did not start, building without sccache"
+            exit 0
+          fi
+          {
+            # sccache cannot cache incremental builds.
+            echo "CARGO_INCREMENTAL=0"
+            echo "SCCACHE_BUCKET=$SCCACHE_BUCKET"
+            echo "SCCACHE_ENDPOINT=$SCCACHE_ENDPOINT"
+            echo "SCCACHE_REGION=auto"
+            echo "SCCACHE_S3_RW_MODE=$SCCACHE_S3_RW_MODE"
+            echo "AWS_ACCESS_KEY_ID=$R2_ACCESS_KEY_ID"
+            echo "AWS_SECRET_ACCESS_KEY=$R2_SECRET_ACCESS_KEY"
+          } >> "$GITHUB_ENV"
+      - name: Setup
+        run: |-
+          if [ "$RUNNER_OS" = Linux ]; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends libasound2-dev pkg-config
+          fi
+          rustup target add wasm32-unknown-unknown
+      - name: clippy
+        if: matrix.target != 'x86_64-unknown-linux-gnu'
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - name: check
         run: cargo check --workspace --all-targets --locked
@@ -262,6 +509,9 @@ jobs:
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -273,11 +523,16 @@ jobs:
       - run: jactionlint --color
       - name: Release helper tests
         run: python3 .github/scripts/test_release.py
+      - if: failure()
+        uses: pyrlyn/ci/.github/actions/stop-run@6ef9d2e4bb1b1e1bcd3b33fad962d0de7e29d106
   cue:
     name: cue
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -290,6 +545,8 @@ jobs:
         env:
           MISE_TASK_RUN_AUTO_INSTALL: "false"
         run: mise run ci:check
+      - if: failure()
+        uses: pyrlyn/ci/.github/actions/stop-run@6ef9d2e4bb1b1e1bcd3b33fad962d0de7e29d106
   codeql:
     name: codeql / ${{ matrix.language }}
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
@@ -297,10 +554,10 @@ jobs:
     timeout-minutes: 60
     permissions:
       contents: read
-      actions: read
+      actions: write
       security-events: write
     strategy:
-      fail-fast: false
+      fail-fast: true
       matrix:
         language:
           - actions
@@ -317,6 +574,8 @@ jobs:
       - uses: github/codeql-action/analyze@24c54180a607b1449ed407dd24f251e4e9147c8d # v4.38.3
         with:
           category: /language:${{ matrix.language }}
+      - if: failure()
+        uses: pyrlyn/ci/.github/actions/stop-run@6ef9d2e4bb1b1e1bcd3b33fad962d0de7e29d106
   semgrep:
     name: semgrep
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
@@ -324,7 +583,7 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: read
-      actions: read
+      actions: write
       security-events: write
     container:
       image: semgrep/semgrep@sha256:acaac22ffc7b7cc5926de0751b223bce0b2491c33d18422fa72f632c78d81198
@@ -357,6 +616,8 @@ jobs:
         with:
           sarif_file: semgrep.sarif
           category: semgrep
+      - if: failure()
+        uses: pyrlyn/ci/.github/actions/stop-run@6ef9d2e4bb1b1e1bcd3b33fad962d0de7e29d106
   gate:
     name: pipeline / gate
     runs-on: ubuntu-latest
@@ -365,19 +626,58 @@ jobs:
       - commits
       - plan
       - fmt
-      - rust
+      - clippy
       - jactionlint
       - cue
       - codeql
       - semgrep
+      - rust
+      - rust-desktop
     if: always() && (github.event_name != 'pull_request' || !github.event.pull_request.draft)
     steps:
       - name: Required jobs passed
         env:
-          RESULTS: ${{ join(needs.*.result, ' ') }}
+          NEEDS: ${{ toJSON(needs) }}
+          COMMITS_SKIP: ${{ github.event_name == 'push' || github.event_name == 'schedule' }}
         run: |-
-          for r in $RESULTS; do
-            case "$r" in success | skipped) ;; *) echo "::error::a required job ended with: $r"; exit 1 ;; esac
-          done
+          bad=$(jq -r --arg skip "$COMMITS_SKIP" '
+            to_entries[]
+            | select(.value.result != "success")
+            | select((.key == "commits" and .value.result == "skipped" and $skip == "true") | not)
+            | "\(.key): \(.value.result)"' <<<"$NEEDS")
+          if [ -n "$bad" ]; then
+            echo "$bad"
+            echo "::error::a required job did not succeed"
+            exit 1
+          fi
+  manual-result:
+    name: manual result
+    needs:
+      - commits
+      - plan
+      - fmt
+      - clippy
+      - jactionlint
+      - cue
+      - codeql
+      - semgrep
+      - rust
+      - rust-desktop
+      - gate
+    if: always() && github.event_name == 'workflow_dispatch'
+    permissions:
+      statuses: write
+    uses: pyrlyn/ci/.github/workflows/ci-report.yml@6ef9d2e4bb1b1e1bcd3b33fad962d0de7e29d106
+    with:
+      needs: ${{ toJSON(needs) }}
+      required: |-
+        pipeline / gate=gate
+        rust / plan=plan
+        rust / fmt=fmt
+        rust / x86_64-unknown-linux-gnu=rust
+        rust / aarch64-unknown-linux-gnu=rust
+        rust / aarch64-apple-darwin=rust-desktop
+        rust / x86_64-pc-windows-msvc=rust-desktop
+        commits=commits
 permissions:
   contents: read
