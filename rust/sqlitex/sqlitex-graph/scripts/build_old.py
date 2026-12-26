@@ -1,8 +1,10 @@
 """Build data/old.db: rtok's exact symbols/symbols_fts/file_rank schema (copied from the live
-store's sqlite_master, read-only) holding only the rtok and cox roots from data/old_raw.db."""
-import sqlite3, os
+store's sqlite_master, read-only) holding only the given roots from data/old_raw.db.
+Usage: python3 scripts/build_old.py <root path in the index>..."""
+import sqlite3, os, sys
 LIVE = os.path.expanduser("~/.rtok/rtok.db")
-ROOTS = ("/Users/listepo/GitHub/listepo/apps/rtok", "/Users/listepo/GitHub/listepo/apps/cox")
+ROOTS = tuple(sys.argv[1:])
+if not ROOTS: raise SystemExit("usage: build_old.py <root>...")
 out = "data/old.db"
 if os.path.exists(out): os.remove(out)
 live = sqlite3.connect(f"file:{LIVE}?mode=ro", uri=True)

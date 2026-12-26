@@ -4,7 +4,7 @@
 use crate::ffi::{Connection, OpenFlags, OptionalExtension, TransactionBehavior};
 use crate::graph::{Base, Delta, Dict, FileOp, Graph, Snapshot};
 use crate::params;
-use crate::segment::{Csr, Edge, KIND_IMPORT, KIND_REF};
+use crate::segment::{Csr, ENC_EDGES, ENC_IDS, Edge, KIND_IMPORT, KIND_REF};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -80,8 +80,9 @@ pub mod sql {
 
 pub fn tune(conn: &Connection) -> Result<()> {
     conn.execute_batch(
-        "PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA cache_size=-65536; \
-         PRAGMA mmap_size=268435456; PRAGMA temp_store=MEMORY; PRAGMA busy_timeout=10000;",
+        // The timeout first: switching to WAL waits for other connections too.
+        "PRAGMA busy_timeout=10000; PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; \
+         PRAGMA cache_size=-65536; PRAGMA mmap_size=268435456; PRAGMA temp_store=MEMORY;",
     )
 }
 
@@ -241,9 +242,20 @@ fn file_op(conn: &Connection, file: u32, generation: i64, imp: i64) -> Result<Fi
     Ok(op)
 }
 
-/// Load the graph for a database: persisted segments, rebuilt if missing, plus a delta
-/// replayed from files newer than the segments.
+/// Load the graph for a database: persisted segments, rebuilt if missing or damaged, plus a
+/// delta replayed from files newer than the segments.
 pub fn load_graph(conn: &Connection) -> Result<Graph> {
+    // One read transaction: every statement below sees the same commit, whoever writes
+    // meanwhile. A savepoint because the caller may be in a transaction already.
+    conn.execute_batch("SAVEPOINT sqlitex_graph_load")?;
+    let graph = load_graph_in_tx(conn);
+    let released = conn.execute_batch("RELEASE sqlitex_graph_load");
+    let graph = graph?;
+    released?;
+    Ok(graph)
+}
+
+fn load_graph_in_tx(conn: &Connection) -> Result<Graph> {
     let dict = load_dict(conn)?;
     let imp = import_kind(conn)?;
     let mut roots = HashMap::new();
@@ -263,18 +275,27 @@ pub fn load_graph(conn: &Connection) -> Result<Graph> {
             parts.insert(p, (g, d));
         }
         // Move each blob into its segment (no second copy of the bytes).
-        let mut seg = |p: &str| {
-            parts
-                .remove(p)
-                .and_then(|(g, d)| Csr::from_blob(d).ok().map(|c| (g, c)))
+        let mut seg = |p: &str, enc: u32| {
+            let (g, d) = parts.remove(p)?;
+            let csr = Csr::from_blob(d).ok().filter(|c| c.encoding() == enc)?;
+            Some((g, csr))
         };
-        let base = match (seg("users"), seg("callees"), seg("filedefs")) {
-            (Some((generation, users)), Some((_, callees)), Some((_, filedefs))) => Base {
-                users,
-                callees,
-                filedefs,
-                generation,
-            },
+        let segments = (
+            seg("users", ENC_EDGES),
+            seg("callees", ENC_EDGES),
+            seg("filedefs", ENC_IDS),
+        );
+        let base = match segments {
+            (Some((generation, users)), Some((g2, callees)), Some((g3, filedefs)))
+                if g2 == generation && g3 == generation =>
+            {
+                Base {
+                    users,
+                    callees,
+                    filedefs,
+                    generation,
+                }
+            }
             _ => build_base(conn, rid)?,
         };
         let mut ops = Vec::new();
@@ -286,7 +307,7 @@ pub fn load_graph(conn: &Connection) -> Result<Graph> {
             .collect::<Result<_>>()?;
         for (i, (f, g)) in files.into_iter().enumerate() {
             let mut op = file_op(conn, f, g, imp)?;
-            op.seq = i as u64;
+            op.seq = i as u64 + 1;
             ops.push(Arc::new(op));
         }
         roots.insert(
@@ -297,14 +318,68 @@ pub fn load_graph(conn: &Connection) -> Result<Graph> {
             },
         );
     }
-    Ok(Graph::new(dict, roots))
+    let graph = Graph::new(dict, roots);
+    let written: Option<i64> = conn
+        .prepare("SELECT value FROM meta WHERE key='gen'")?
+        .query_row([], |r| r.get(0))
+        .optional()?;
+    graph.set_synced(written.unwrap_or(0));
+    Ok(graph)
+}
+
+/// What writers with their own graph (other processes) committed since this one last wrote.
+#[derive(Default)]
+struct Changes {
+    names: Vec<(u32, String)>,
+    /// (id, path)
+    roots: Vec<(u32, String)>,
+    /// (id, root id, path)
+    files: Vec<(u32, u32, String)>,
+    /// root id -> its replaced files, oldest first
+    ops: HashMap<u32, Vec<FileOp>>,
+}
+
+/// Everything written with a generation above `after` and below `before`.
+fn changes_between(tx: &Connection, dict: &Dict, after: i64, before: i64) -> Result<Changes> {
+    let mut c = Changes {
+        // Names are never deleted and get ascending ids.
+        names: tx
+            .prepare_cached("SELECT id, name FROM names WHERE id>=?1")?
+            .query_map([dict.names.len() as i64], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .collect::<Result<_>>()?,
+        roots: tx
+            .prepare_cached("SELECT id, path FROM roots")?
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .collect::<Result<_>>()?,
+        ..Default::default()
+    };
+    let files: Vec<(u32, u32, String, i64)> = tx
+        .prepare_cached(
+            "SELECT id, root_id, path, gen FROM files WHERE gen>?1 AND gen<?2 ORDER BY gen",
+        )?
+        .query_map([after, before], |r| {
+            Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))
+        })?
+        .collect::<Result<_>>()?;
+    let imp = import_kind(tx)?;
+    for (id, root, path, generation) in files {
+        let op = file_op(tx, id, generation, imp)?;
+        c.ops.entry(root).or_default().push(op);
+        c.files.push((id, root, path));
+    }
+    Ok(c)
+}
+
+/// The graph every connection to one file shares. Queries only read `graph` (lock-free).
+#[derive(Debug, Default)]
+pub struct GraphSlot {
+    graph: arc_swap::ArcSwapOption<Graph>,
+    /// Held while the graph is loaded, so that two connections never load two graphs.
+    loading: Mutex<()>,
 }
 
 /// Process-wide registry so every connection to the same file shares one graph.
-/// The registry mutex is only taken when a connection registers; queries go through the
-/// per-file `ArcSwapOption` slot (lock-free).
-pub type GraphSlot = arc_swap::ArcSwapOption<Graph>;
-
+/// Its mutex is only taken when a connection registers.
 fn registry() -> &'static Mutex<HashMap<PathBuf, Arc<GraphSlot>>> {
     static R: OnceLock<Mutex<HashMap<PathBuf, Arc<GraphSlot>>>> = OnceLock::new();
     R.get_or_init(Default::default)
@@ -323,18 +398,39 @@ pub fn slot_for(path: &Path) -> Arc<GraphSlot> {
         .clone()
 }
 
-/// Load (or reuse) the graph for `path`; `reload` forces a re-read from the database.
+/// Load (or reuse) the graph for `path`; `reload` forces a re-read from the database. The
+/// graph object stays the same then, so everyone who shares it sees the new state.
 pub fn graph_in_slot(slot: &GraphSlot, path: &Path, reload: bool) -> Result<Arc<Graph>> {
-    if !reload && let Some(g) = slot.load_full() {
+    if !reload && let Some(g) = slot.graph.load_full() {
         return Ok(g);
     }
+    let _loading = slot.loading.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(g) = slot.graph.load_full() {
+        if reload {
+            reload_graph(&g, path)?;
+        }
+        return Ok(g);
+    }
+    let g = Arc::new(load_from(path)?);
+    slot.graph.store(Some(g.clone()));
+    Ok(g)
+}
+
+fn load_from(path: &Path) -> Result<Graph> {
     let conn = Connection::open_with_flags(
         path,
         OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
     )?;
-    let g = Arc::new(load_graph(&conn)?);
-    slot.store(Some(g.clone()));
-    Ok(g)
+    conn.execute_batch("PRAGMA busy_timeout=10000")?;
+    load_graph(&conn)
+}
+
+/// Re-read `graph` from the database at `path`, in place.
+pub fn reload_graph(graph: &Graph, path: &Path) -> Result<()> {
+    // Held while loading: a write in this process is either in what is read or comes after.
+    let _w = graph.writer.lock().unwrap();
+    graph.replace_locked(load_from(path)?);
+    Ok(())
 }
 
 pub fn graph_for(path: &Path, reload: bool) -> Result<Arc<Graph>> {
@@ -408,7 +504,10 @@ struct Writer {
     fts_roots: HashSet<u32>,
 }
 
-/// Single writer + shared lock-free graph. Readers use [`Store::reader`] (one connection per thread).
+/// Writer + shared lock-free graph. Readers use [`Store::reader`] (one connection per thread).
+///
+/// Stores on one file in one process share the graph. Another process has its own: what it
+/// wrote enters this one with the next write here, or with `graph_reload()`.
 pub struct Store {
     path: PathBuf,
     conn: Mutex<Writer>,
@@ -515,7 +614,6 @@ impl Store {
         let Writer { conn, fts_roots } = &mut *w;
         let _w = self.graph.writer.lock().unwrap();
         let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
-        let mut new_names = vec![];
         // Every statement below runs once per write: all of them come from the cache.
         let generation: i64 = tx
             .prepare_cached("UPDATE meta SET value=value+1 WHERE key='gen' RETURNING value")?
@@ -525,6 +623,17 @@ impl Store {
                 tx.execute("INSERT INTO meta VALUES('gen', 1)", []).ok();
                 1
             });
+        // Generations are handed out under SQLite's write lock: a gap since this graph's last
+        // one is what other writers committed. It has to enter the graph with this write,
+        // because a later segment claims to hold everything up to its generation.
+        let cur = self.graph.dict.load_full();
+        let synced = self.graph.synced();
+        let mut new = if generation > synced + 1 {
+            changes_between(&tx, &cur, synced, generation)?
+        } else {
+            Changes::default()
+        };
+        let new_names = &mut new.names;
         tx.prepare_cached("INSERT OR IGNORE INTO roots(path) VALUES (?1)")?
             .execute([&fs.root])?;
         let root: u32 = tx
@@ -555,8 +664,8 @@ impl Store {
             .execute([file])?;
         if !delete {
             for d in &fs.defs {
-                let n = Self::intern(&tx, "names", "name", &d.name, &mut new_names)?;
-                let k = Self::intern(&tx, "kinds", "kind", &d.kind, &mut new_names)?;
+                let n = Self::intern(&tx, "names", "name", &d.name, new_names)?;
+                let k = Self::intern(&tx, "kinds", "kind", &d.kind, new_names)?;
                 tx.prepare_cached("INSERT INTO defs(file_id,name_id,kind,line,end_line,start_byte,end_byte,content_hash,signature,doc) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10)")?
                     .execute(params![file, n, k, d.line, d.end_line, d.start_byte, d.end_byte, d.content_hash, d.signature, d.doc])?;
                 if n != 0 {
@@ -568,9 +677,9 @@ impl Store {
                 }
             }
             for r in &fs.refs {
-                let n = Self::intern(&tx, "names", "name", &r.name, &mut new_names)?;
-                let s = Self::intern(&tx, "names", "name", &r.scope, &mut new_names)?;
-                let k = Self::intern(&tx, "kinds", "kind", &r.kind, &mut new_names)?;
+                let n = Self::intern(&tx, "names", "name", &r.name, new_names)?;
+                let s = Self::intern(&tx, "names", "name", &r.scope, new_names)?;
+                let k = Self::intern(&tx, "kinds", "kind", &r.kind, new_names)?;
                 tx.prepare_cached("INSERT INTO refs(file_id,name_id,scope_id,kind,line,start_byte,end_byte,content_hash) VALUES (?1,?2,?3,?4,?5,?6,?7,?8)")?
                     .execute(params![file, n, s, k, r.line, r.start_byte, r.end_byte, r.content_hash])?;
             }
@@ -581,25 +690,31 @@ impl Store {
         if new_fts {
             fts_roots.insert(root);
         }
-        // Publish: dictionary first (so readers can resolve new ids), then the root delta.
-        let cur = self.graph.dict.load();
-        if !new_names.is_empty()
-            || cur
-                .files
-                .get(file as usize)
-                .and_then(|f| f.as_ref())
-                .is_none()
-            || !cur.roots.contains_key(&fs.root)
-        {
-            let mut d = (**cur).clone();
-            for (id, n) in &new_names {
-                d.set_name(*id, n);
+        // Publish: dictionary first (so readers can resolve new ids), then the deltas.
+        new.roots.push((root, fs.root.clone()));
+        new.files.push((file, root, fs.path.clone()));
+        new.roots.retain(|(_, path)| !cur.roots.contains_key(path));
+        new.files
+            .retain(|(id, ..)| !matches!(cur.files.get(*id as usize), Some(Some(_))));
+        if !(new.names.is_empty() && new.roots.is_empty() && new.files.is_empty()) {
+            let mut d = (*cur).clone();
+            for (id, name) in &new.names {
+                d.set_name(*id, name);
             }
-            d.set_file(file, root, &fs.path);
-            d.roots.insert(fs.root.clone(), root);
+            for (id, root, path) in &new.files {
+                d.set_file(*id, *root, path);
+            }
+            d.roots
+                .extend(new.roots.into_iter().map(|(id, path)| (path, id)));
             self.graph.dict.store(Arc::new(d));
         }
-        let snap = self.graph.apply_locked(root, op);
+        let mut own = new.ops.remove(&root).unwrap_or_default();
+        own.push(op);
+        for (root, ops) in new.ops {
+            self.graph.apply_all_locked(root, ops);
+        }
+        let snap = self.graph.apply_all_locked(root, own);
+        self.graph.set_synced(generation);
         drop(_w);
         drop(w);
         if self.auto_merge.load(Ordering::Relaxed)
@@ -615,11 +730,18 @@ impl Store {
         if self.merging.swap(true, Ordering::AcqRel) {
             return None;
         }
-        let (g, path, flag) = (self.graph.clone(), self.path.clone(), self.merging.clone());
+        /// Clears the flag also when the merge panics, or no merge would run again.
+        struct Running(Arc<AtomicBool>);
+        impl Drop for Running {
+            fn drop(&mut self) {
+                self.0.store(false, Ordering::Release);
+            }
+        }
+        let running = Running(self.merging.clone());
+        let (g, path) = (self.graph.clone(), self.path.clone());
         Some(std::thread::spawn(move || {
-            let r = merge_root(&g, &path, root);
-            flag.store(false, Ordering::Release);
-            r
+            let _running = running;
+            merge_root(&g, &path, root)
         }))
     }
 

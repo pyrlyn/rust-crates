@@ -271,7 +271,7 @@ fn register_impl(conn: &Connection, graph: GraphRef) -> Result<()> {
         GraphRef::Lazy(p, _) => Some(p.clone()),
         GraphRef::Shared(_) => conn.path().filter(|p| !p.is_empty()).map(PathBuf::from),
     };
-    let (g2, p2) = (graph.clone(), path.clone());
+    let (g2, p2, g3) = (graph.clone(), path.clone(), graph);
     conn.create_scalar_function("graph_merge", 1, FunctionFlags::SQLITE_UTF8, move |ctx| {
         let root: String = ctx.get(0)?;
         let g = g2.get().map_err(|e| Error::User(e.to_string()))?;
@@ -288,7 +288,12 @@ fn register_impl(conn: &Connection, graph: GraphRef) -> Result<()> {
         let p = path
             .clone()
             .ok_or_else(|| Error::User("in-memory database".into()))?;
-        store::graph_for(&p, true).map_err(|e| Error::User(e.to_string()))?;
+        // The graph object stays, so every connection and `Store` that shares it follows.
+        match &g3 {
+            GraphRef::Shared(g) => store::reload_graph(g, &p),
+            GraphRef::Lazy(p, slot) => store::graph_in_slot(slot, p, true).map(|_| ()),
+        }
+        .map_err(|e| Error::User(e.to_string()))?;
         Ok(1i64)
     })?;
     Ok(())

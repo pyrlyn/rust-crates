@@ -1,6 +1,6 @@
 # Benchmarks
 
-Measured on Ivan's Mac (Apple Silicon) against rtok's own index (rtok + cox roots, 317k symbols,
+Measured on an Apple Silicon Mac against rtok's own index (rtok + cox roots, 317k symbols,
 365,733 graph edges). "old" is rtok's current schema and queries (one denormalized `symbols` table,
 SQL self-joins, impact as a per-path BFS in the host); "new" is this crate through the loadable
 extension. Produced by `scripts/bench.py` and `examples/qps.rs` (feature `rtok-import`).

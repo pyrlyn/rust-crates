@@ -1,10 +1,10 @@
 """Latency + size benchmark: rtok's current graph (data/old.db, rtok query shapes and impact BFS,
 same harness as profile_old.py) vs sqlitex-graph (data/new.db + loadable extension).
-Usage: python3 scripts/bench.py <path to loadable dylib>  -> prints a report, writes data/bench.json"""
+Usage: RTOK_ROOT=<root in the index> python3 scripts/bench.py <path to loadable dylib>  -> prints a report, writes data/bench.json"""
 import sqlite3, time, random, statistics, json, sys, os
 sys.path.insert(0, os.path.dirname(__file__))
 EXT = sys.argv[1]
-ROOT = "/Users/listepo/GitHub/listepo/apps/rtok"
+ROOT = os.environ["RTOK_ROOT"]  # a root path in the rtok index
 CHUNK = 500
 
 def old_conn():

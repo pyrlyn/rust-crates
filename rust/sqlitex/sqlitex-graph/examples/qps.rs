@@ -1,13 +1,13 @@
 //! Multi-thread read QPS: rtok's current layout (one Mutex<Connection>, or one WAL connection
 //! per thread) vs sqlitex-graph (connection per thread + shared lock-free graph).
-//! `cargo run --release --example qps -- data/old.db data/new.db`
+//! `RTOK_ROOT=<root in the index> cargo run --release --features rtok-import --example qps -- data/old.db data/new.db`
 use sqlitex_graph::sqlite::{Connection, OpenFlags};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 fn root() -> String {
-    std::env::var("RTOK_ROOT").unwrap_or_else(|_| "/Users/listepo/GitHub/listepo/apps/rtok".into())
+    std::env::var("RTOK_ROOT").expect("set RTOK_ROOT to a root path in the rtok index")
 }
 const SECS: f64 = 3.0;
 const OLD: [&str; 5] = [

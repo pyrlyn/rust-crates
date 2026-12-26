@@ -12,7 +12,7 @@ SELECT path, scope        FROM graph_callers('Store', '/path/to/root');
 SELECT path, callee       FROM graph_callees('Store', '/path/to/root');
 SELECT graph_stats();               -- JSON per root: segment bytes, edge counts, delta size
 SELECT graph_merge('/path/to/root'); -- fold the in-memory delta into a new segment now
-SELECT graph_reload();              -- re-read after another process wrote
+SELECT graph_reload();              -- re-read after another process wrote; all connections follow
 ```
 
 From Rust:
@@ -76,7 +76,7 @@ from `refs`/`defs` on the next load.
 
 ```sh
 cargo test -p sqlitex-graph                 # unit, SQL functions on a fixture, concurrency + merge
-RTOK_OLD_DB=/path/to/rtok.db cargo test -p sqlitex-graph --release \
+RTOK_OLD_DB=/path/to/rtok.db RTOK_ROOT=/root/in/that/index cargo test -p sqlitex-graph --release \
   --features rtok-import --test equivalence -- --ignored   # row-for-row against a real rtok index
 ```
 
@@ -89,12 +89,16 @@ RTOK_OLD_DB=/path/to/rtok.db cargo test -p sqlitex-graph --release \
 - `register_auto_extension` is process-wide and not available in the loadable build (there the
   host calls `sqlite3_extension_init`).
 
-- File databases only (the graph is shared per database path within a process).
-- Writes from another process are visible after `graph_reload()` or reopening.
+- File databases only (the graph is shared per database path within a process, also by
+  several `Store`s).
+- Several processes may write through their own `Store`. Each sees what the others wrote
+  after its own next write, `graph_reload()` or reopening, not before.
 - Writes must go through `Store`; raw inserts into `refs`/`defs` bypass the delta until
   `graph_reload()`.
 - One writer at a time (SQLite WAL). Parallel writes to different roots would need one file
   per root; not implemented.
+- A write that adds a file or a name copies the in-memory dictionary, so indexing many new
+  files gets slower as the database grows. There is no batch call.
 - `graph_impact` visits each owner once (global visited set). Compared with a per-path
   traversal it returns the same reachable set but may add cycle-closing rows; see
   [docs/design.md](docs/design.md#impact-semantics).

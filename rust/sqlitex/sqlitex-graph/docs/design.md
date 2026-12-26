@@ -24,7 +24,16 @@ directly from the blob (≈3.8 bytes per edge on the rtok index).
 files). When the delta grows past `merge_threshold`, a **background merge** folds base + delta into
 a new segment, persists it, and swaps it in with an `ArcSwap` pointer store. Ops that arrived during
 the merge are kept. On open, files with `gen` newer than the persisted segments are replayed into
-the delta, so nothing is lost if the process dies before a merge.
+the delta, so nothing is lost if the process dies before a merge. The load runs in one read
+transaction. A segment that is missing, damaged (every list is checked) or of another `gen` than its
+siblings is rebuilt from the tables.
+
+**Several writers**: `gen` comes from one counter in the database, so a segment with generation *g*
+must hold every file written up to *g*. Within a process all `Store`s on a file share one graph.
+Between processes, a writer that is handed a generation more than one above its last has missed
+commits: it reads those files, names and roots in the same transaction and publishes them with its
+own write. `graph_reload()` re-reads the shared graph in place, so `Store` readers and connections
+made with `register` stay on the same graph afterwards.
 
 **Concurrency**: readers load an `Arc<Snapshot>` (base + delta) from `ArcSwap` — no locks, no
 blocking on writers or merges. There is exactly one writer at a time (`Mutex` on the write path

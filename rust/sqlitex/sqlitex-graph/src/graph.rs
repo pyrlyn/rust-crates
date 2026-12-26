@@ -6,7 +6,7 @@ use arc_swap::ArcSwap;
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::hash::{BuildHasherDefault, Hasher};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicI64, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 /// Immutable base for one root.
@@ -137,6 +137,11 @@ pub struct Snapshot {
 }
 
 impl Snapshot {
+    /// Highest file generation in this snapshot.
+    pub fn generation(&self) -> i64 {
+        let delta = self.delta.ops.iter().map(|o| o.generation).max();
+        delta.unwrap_or(0).max(self.base.generation)
+    }
     #[inline]
     pub fn users(&self, name: u32, mut f: impl FnMut(Edge)) {
         let d = &self.delta;
@@ -216,14 +221,7 @@ impl Snapshot {
         for (f, v) in &d.filedefs {
             fdefs.extend(v.iter().map(|n| (*f, *n)));
         }
-        let generation = d
-            .ops
-            .iter()
-            .map(|o| o.generation)
-            .max()
-            .unwrap_or(0)
-            .max(self.base.generation);
-        Base::from_pairs(users, callees, fdefs, generation)
+        Base::from_pairs(users, callees, fdefs, self.generation())
     }
 }
 
@@ -624,7 +622,13 @@ pub struct Graph {
     pub roots: ArcSwap<HashMap<u32, Arc<RootCell>>>,
     /// Serialises writers (graph publication only; readers never touch it).
     pub writer: Mutex<()>,
+    /// The next [`FileOp::seq`]: above that of every op in a delta, so that a merge can tell
+    /// the ops it folded from those published after it started.
     seq: AtomicU64,
+    /// Highest write generation this graph knows: it holds every file written up to it.
+    /// A writer that is given a later one than the next first catches up with the other
+    /// writers. Only read and set under `writer`.
+    synced: AtomicI64,
     #[cfg(feature = "parallel")]
     parallel_min_frontier: std::sync::atomic::AtomicUsize,
 }
@@ -638,6 +642,8 @@ pub struct ImpactRow {
 
 impl Graph {
     pub fn new(dict: Dict, roots: HashMap<u32, Snapshot>) -> Graph {
+        let seq = roots.values().map(|s| s.delta.max_seq()).max().unwrap_or(0) + 1;
+        let synced = roots.values().map(Snapshot::generation).max().unwrap_or(0);
         Graph {
             dict: ArcSwap::from_pointee(dict),
             roots: ArcSwap::from_pointee(
@@ -647,7 +653,8 @@ impl Graph {
                     .collect(),
             ),
             writer: Mutex::new(()),
-            seq: AtomicU64::new(1),
+            seq: AtomicU64::new(seq),
+            synced: AtomicI64::new(synced),
             #[cfg(feature = "parallel")]
             parallel_min_frontier: DEFAULT_PARALLEL_MIN_FRONTIER.into(),
         }
@@ -674,9 +681,33 @@ impl Graph {
         self.dict.load().roots.get(root).copied()
     }
 
+    pub(crate) fn synced(&self) -> i64 {
+        self.synced.load(Ordering::Relaxed)
+    }
+    /// Caller must hold `self.writer` (or be the only owner).
+    pub(crate) fn set_synced(&self, generation: i64) {
+        self.synced.store(generation, Ordering::Relaxed);
+    }
+
+    /// Take over the state of a freshly loaded graph, so that everyone who shares this one
+    /// sees it. Caller must hold `self.writer`.
+    pub(crate) fn replace_locked(&self, fresh: Graph) {
+        // Dictionary first, as in every publication: see `impact_walk`.
+        self.dict.store(fresh.dict.load_full());
+        self.roots.store(fresh.roots.load_full());
+        self.seq
+            .store(fresh.seq.load(Ordering::Relaxed), Ordering::Relaxed);
+        self.set_synced(fresh.synced());
+    }
+
     /// Publish a file replacement. Caller must hold `self.writer`.
-    pub fn apply_locked(&self, root: u32, mut op: FileOp) -> Arc<Snapshot> {
-        op.seq = self.seq.fetch_add(1, Ordering::Relaxed);
+    pub fn apply_locked(&self, root: u32, op: FileOp) -> Arc<Snapshot> {
+        self.apply_all_locked(root, vec![op])
+    }
+
+    /// Publish file replacements of one root, oldest first, in one step. Caller must hold
+    /// `self.writer`.
+    pub(crate) fn apply_all_locked(&self, root: u32, new: Vec<FileOp>) -> Arc<Snapshot> {
         let roots = self.roots.load();
         let cell = match roots.get(&root) {
             Some(c) => c.clone(),
@@ -693,7 +724,10 @@ impl Graph {
         };
         let cur = cell.load();
         let mut ops = cur.delta.ops.clone();
-        ops.push(Arc::new(op));
+        ops.extend(new.into_iter().map(|mut op| {
+            op.seq = self.seq.fetch_add(1, Ordering::Relaxed);
+            Arc::new(op)
+        }));
         let snap = Arc::new(Snapshot {
             base: cur.base.clone(),
             delta: Arc::new(Delta::from_ops(ops)),
@@ -703,8 +737,8 @@ impl Graph {
     }
 
     /// Swap in a merged base built from `from`; ops published after `from` stay in the delta.
-    /// Returns false (and changes nothing) if another merge installed a base since `from`
-    /// was taken: that base already holds more, and installing this one would drop the ops
+    /// Returns false (and changes nothing) if another merge or a reload installed a base since
+    /// `from` was taken: that base already holds more, and installing this one would drop the ops
     /// the other merge folded. They stay in the delta for the next merge.
     pub fn install_merged(&self, root: u32, from: &Snapshot, base: Base) -> bool {
         let _w = self.writer.lock().unwrap();

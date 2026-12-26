@@ -152,6 +152,7 @@ _testCommand: """
 	  cargo clippy -p sqlitex-graph --no-default-features --features loadable --all-targets --locked -- -D warnings
 	  cargo build -p sqlitex-graph --no-default-features --features loadable --lib --locked
 	  cargo clippy -p sqlitex-graph --features rtok-import --all-targets --locked -- -D warnings
+	  cargo test -p sqlitex-graph --features parallel --locked
 	  cargo publish --dry-run -p abi-drift --locked
 	  cargo publish --dry-run -p keychain-secret --locked
 	  # injecta needs injecta-macros on crates.io first (exact path+version dep),

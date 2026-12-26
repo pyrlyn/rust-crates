@@ -142,9 +142,9 @@ pub type Edges = (
     BTreeSet<(u32, u32)>,
 );
 
-/// Root path inside the rtok fixture database (`RTOK_ROOT`, default: rtok's own checkout).
+/// Root path inside the rtok fixture database, from `RTOK_ROOT`.
 pub fn root() -> String {
-    std::env::var("RTOK_ROOT").unwrap_or_else(|_| "/Users/listepo/GitHub/listepo/apps/rtok".into())
+    std::env::var("RTOK_ROOT").expect("set RTOK_ROOT to a root path in the rtok index")
 }
 
 pub fn old_db() -> Option<PathBuf> {

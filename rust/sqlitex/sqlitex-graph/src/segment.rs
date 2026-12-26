@@ -72,6 +72,25 @@ fn u32_at(buf: &[u8], i: usize) -> u32 {
     u32::from_le_bytes([buf[i], buf[i + 1], buf[i + 2], buf[i + 3]])
 }
 
+/// Items in one list, or `None` if it ends inside an item.
+fn count_items(enc: u32, list: &[u8]) -> Option<usize> {
+    let (mut pos, mut n) = (0, 0);
+    // `get_varint` indexes past the end of a cut varint: look for its last byte first.
+    let varint = |pos: &mut usize| {
+        let rest = &list[*pos..];
+        let whole = rest.len() >= 5 || rest.iter().any(|b| *b < 0x80);
+        whole.then(|| get_varint(list, pos))
+    };
+    while pos < list.len() {
+        let v = varint(&mut pos)?;
+        if enc == ENC_EDGES && (v & 1) as u8 == KIND_REF {
+            varint(&mut pos)?;
+        }
+        n += 1;
+    }
+    Some(n)
+}
+
 #[derive(Clone)]
 pub struct Csr {
     blob: Arc<[u8]>,
@@ -150,6 +169,8 @@ impl Csr {
         }
     }
 
+    /// Take over a stored segment. The whole blob is checked, so that a damaged one is an
+    /// error here and not a panic in a later query.
     pub fn from_blob(blob: Vec<u8>) -> Result<Csr, String> {
         if blob.len() < 16 || &blob[0..4] != MAGIC {
             return Err("bad segment magic".into());
@@ -157,15 +178,49 @@ impl Csr {
         let enc = u32_at(&blob, 4);
         let nkeys = u32_at(&blob, 8) as usize;
         let nitems = u32_at(&blob, 12) as usize;
-        if blob.len() < 16 + nkeys * 8 + 4 {
+        if enc != ENC_EDGES && enc != ENC_IDS {
+            return Err(format!("unknown segment encoding {enc}"));
+        }
+        // In u64: the counts come from the blob and may be anything.
+        if (blob.len() as u64) < 16 + nkeys as u64 * 8 + 4 {
             return Err("truncated segment".into());
         }
-        Ok(Csr {
+        let csr = Csr {
             blob: blob.into(),
             enc,
             nkeys,
             nitems,
-        })
+        };
+        csr.check()?;
+        Ok(csr)
+    }
+
+    /// Sorted keys, offsets that cut the payload into one list per key, lists that decode to
+    /// their last byte, and the stored number of items.
+    fn check(&self) -> Result<(), String> {
+        if !(1..self.nkeys).all(|i| self.key(i - 1) < self.key(i)) {
+            return Err("unsorted segment keys".into());
+        }
+        let payload = self.payload();
+        if self.offset(0) != 0 || self.offset(self.nkeys) != payload.len() {
+            return Err("truncated segment".into());
+        }
+        let mut items = 0;
+        for i in 0..self.nkeys {
+            let list = payload
+                .get(self.offset(i)..self.offset(i + 1))
+                .ok_or("bad segment offsets")?;
+            items += count_items(self.enc, list).ok_or("bad segment list")?;
+        }
+        if items != self.nitems {
+            return Err("wrong segment item count".into());
+        }
+        Ok(())
+    }
+
+    /// The payload encoding, `ENC_EDGES` or `ENC_IDS`.
+    pub fn encoding(&self) -> u32 {
+        self.enc
     }
 
     pub fn bytes(&self) -> &[u8] {
@@ -315,5 +370,37 @@ mod tests {
         assert_eq!(got[0].file, 300_000);
         assert!(c.find(4).is_none());
         assert_eq!(c.len_items(), 3);
+    }
+
+    #[test]
+    fn damaged_blobs_are_errors() {
+        let edge = |file, kind, other| Edge { file, kind, other };
+        let pairs = vec![
+            (2, edge(300_000, KIND_REF, 70_000)),
+            (5, edge(1, KIND_IMPORT, 0)),
+            (5, edge(3, KIND_REF, 9)),
+            (9, edge(3, KIND_REF, 200)),
+        ];
+        for enc in [ENC_EDGES, ENC_IDS] {
+            let good = Csr::build_edges(enc, pairs.clone()).bytes().to_vec();
+            assert!(Csr::from_blob(good.clone()).is_ok());
+            for cut in 0..good.len() {
+                assert!(Csr::from_blob(good[..cut].to_vec()).is_err(), "cut {cut}");
+            }
+            let mut longer = good.clone();
+            longer.push(0);
+            assert!(Csr::from_blob(longer).is_err());
+            // Whatever else is damaged, a blob that is accepted can be read.
+            for at in 0..good.len() {
+                for bit in 0..8 {
+                    let mut bad = good.clone();
+                    bad[at] ^= 1 << bit;
+                    if let Ok(c) = Csr::from_blob(bad) {
+                        (0..c.len_keys()).for_each(|i| c.for_each_at(i, |_| ()));
+                    }
+                }
+            }
+        }
+        assert!(Csr::from_blob(Csr::empty(ENC_IDS).bytes().to_vec()).is_ok());
     }
 }
