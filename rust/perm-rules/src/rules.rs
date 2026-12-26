@@ -161,7 +161,10 @@ impl Rule {
             Subject::Domain(d) => {
                 host(subject).is_some_and(|h| h == *d || h.ends_with(&format!(".{d}")))
             }
-            Subject::Path(globs) => globs.iter().any(|g| g.is_match(subject)),
+            Subject::Path(globs) => {
+                let subject = lexical(subject);
+                globs.iter().any(|g| g.is_match(&subject))
+            }
         }
     }
 
@@ -212,10 +215,54 @@ fn path_globs(pattern: &str, home: Option<&Path>, cwd: &Path) -> Result<Vec<Glob
         .collect()
 }
 
+/// `path` as the OS would resolve it, short of following links: `.` and
+/// empty components dropped, each `..` folded into the name before it. A
+/// path rule matches this, so `src/../../etc/passwd` is not under `src/`
+/// and `~/x/../.ssh/id_rsa` is under `~/.ssh/`. A `..` that climbs out of a
+/// relative path is kept, and none is left above `/`.
+fn lexical(path: &str) -> String {
+    let absolute = path.starts_with('/');
+    let mut parts: Vec<&str> = Vec::new();
+    for part in path.split('/') {
+        match part {
+            "" | "." => {}
+            ".." if parts.last().is_some_and(|p| *p != "..") => {
+                parts.pop();
+            }
+            ".." if absolute => {}
+            _ => parts.push(part),
+        }
+    }
+    let joined = parts.join("/");
+    if absolute {
+        format!("/{joined}")
+    } else {
+        joined
+    }
+}
+
+/// The host a URL client connects to. Follows the URL standard where a
+/// plain split goes wrong: `http:`/`https:`/`ws:`/`wss:`/`ftp:` need no
+/// `//`, a backslash ends the authority like a slash, a `://` inside the
+/// path or query is not a scheme separator, and one trailing dot names
+/// the same host.
 fn host(url: &str) -> Option<String> {
-    let rest = url.split_once("://").map_or(url, |(_, r)| r);
-    let authority = rest.split(['/', '?', '#']).next()?;
+    const SPECIAL: &[&str] = &["http", "https", "ws", "wss", "ftp"];
+    let scheme_like = |s: &str| {
+        s.starts_with(|c: char| c.is_ascii_alphabetic())
+            && s.chars()
+                .all(|c| c.is_ascii_alphanumeric() || "+-.".contains(c))
+    };
+    let rest = match url.split_once(':') {
+        Some((scheme, rest)) if SPECIAL.contains(&scheme.to_ascii_lowercase().as_str()) => {
+            rest.trim_start_matches(['/', '\\'])
+        }
+        Some((scheme, rest)) if scheme_like(scheme) && rest.starts_with("//") => &rest[2..],
+        _ => url,
+    };
+    let authority = rest.split(['/', '\\', '?', '#']).next()?;
     let host = authority.rsplit('@').next()?.split(':').next()?;
+    let host = host.strip_suffix('.').unwrap_or(host);
     (!host.is_empty()).then(|| host.to_ascii_lowercase())
 }
 
@@ -272,6 +319,50 @@ mod tests {
         let g = Grammar::default();
         assert!(Rule::parse("Bash(", &g, None, &PathBuf::from("/")).is_err());
         assert!(Rule::parse("", &g, None, &PathBuf::from("/")).is_err());
+    }
+
+    #[test]
+    fn path_rules_match_the_path_the_os_would_open() {
+        // `..` and `.` are resolved before the glob sees the path.
+        for outside in [
+            "src/../../etc/passwd",
+            "/repo/src/../../home/u/.ssh/authorized_keys",
+            "src/../secrets.env",
+        ] {
+            assert!(!hit("Edit(src/**)", "edit", outside), "{outside}");
+        }
+        for inside in [
+            "/home/u/x/../.ssh/id_rsa",
+            "/home/u/./.ssh/id_rsa",
+            "//home/u/.ssh/id_rsa",
+            "/home/u/.ssh/keys/../id_rsa",
+        ] {
+            assert!(hit("Read(~/.ssh/**)", "read", inside), "{inside}");
+        }
+        assert!(hit("Edit(src/**)", "edit", "src/a/../b.rs"));
+        assert!(hit("Edit(src/**)", "edit", "./src/a.rs"));
+    }
+
+    #[test]
+    fn domain_rules_read_the_host_a_client_would_connect_to() {
+        let rule = "WebFetch(domain:example.com)";
+        for other_host in [
+            "https://evil.test\\@example.com/",
+            "https:evil.test/?u=://example.com/",
+            "https:/evil.test/?u=://example.com/",
+            "evil.test/?u=://example.com/",
+        ] {
+            assert!(!hit(rule, "web_fetch", other_host), "{other_host}");
+        }
+        for same_host in [
+            "https://example.com./x",
+            "https://API.Example.com.:443/x",
+            "https://user@example.com/x",
+            "example.com:8080/x",
+            "example.com/x",
+        ] {
+            assert!(hit(rule, "web_fetch", same_host), "{same_host}");
+        }
     }
 
     #[test]

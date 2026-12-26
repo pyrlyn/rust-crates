@@ -88,6 +88,32 @@ async fn hooks_crashing_hook_is_skipped_not_fatal() {
     assert!(matches!(out, HookOutcome::Failed { .. }), "{out:?}");
 }
 
+// Needs `sh`, `sleep`, `head`, `tr` and `cat`.
+#[cfg(unix)]
+#[tokio::test]
+async fn hooks_payload_larger_than_the_pipe_buffer_obeys_the_timeout() {
+    let mut big = bash_call();
+    big["tool_input"]["command"] = json!("x".repeat(300_000));
+    // Never reads stdin: the write must not hold the runner past the limit.
+    let h = hooks("PreToolUse", None, "sleep 30", Some(1));
+    let run = h.run(HookEvent::PreToolUse, big.clone(), Duration::from_secs(5));
+    let out = tokio::time::timeout(Duration::from_secs(10), run)
+        .await
+        .expect("the hook's own timeout fires first");
+    assert!(
+        matches!(out, HookOutcome::Failed { ref error } if error.contains("timed out")),
+        "{out:?}"
+    );
+    // Fills its stdout before it reads stdin: neither side may wait for the other.
+    let chatty = "head -c 200000 /dev/zero | tr '\\0' x; cat >/dev/null";
+    let h = hooks("PreToolUse", None, chatty, Some(5));
+    let run = h.run(HookEvent::PreToolUse, big, Duration::from_secs(5));
+    let out = tokio::time::timeout(Duration::from_secs(10), run)
+        .await
+        .expect("no deadlock");
+    assert_eq!(out, HookOutcome::Continue);
+}
+
 // Needs `sh` and `cat`, which a Windows runner does not have on PATH.
 #[cfg(unix)]
 #[tokio::test]

@@ -2,6 +2,8 @@
 **/target
 .serena/
 .rtok/
+.obsidian/workspace*.json
+.obsidian/cache
 
 # Checkout of pyrlyn/ci that scripts/ci/cue-ci.sh fetches.
 /ci/cue/.deps/

@@ -118,6 +118,10 @@ const READ_ONLY: &[&str] = &[
     "seq",
     "expr",
 ];
+/// `find` primaries that delete, run a program or write a file.
+const FIND_ACTIONS: &[&str] = &[
+    "-delete", "-exec", "-execdir", "-ok", "-okdir", "-fprint", "-fprint0", "-fprintf", "-fls",
+];
 /// Prefix commands whose risk is that of the command they run — the fixed
 /// set Claude Code strips before matching a Bash rule (`timeout`, `time`,
 /// `nice`, `nohup`, `stdbuf`, the builtins `command`/`builtin`, zsh's
@@ -209,9 +213,15 @@ fn walk(node: Node, src: &[u8], scan: &mut Scan) {
     match node.kind() {
         "command" => {
             let nodes = arg_nodes(node);
-            let words: Vec<String> = nodes.iter().map(|n| text(*n, src)).collect();
+            let words = words_of(&nodes, src);
             bump(risk, command_risk(&words));
             scan.segments.opaque |= runs_code_string(&words);
+            // `env PATH=/tmp/evil git status` is the bare-prefix form
+            // (`variable_assignment` below) spelled through `env`.
+            if env_sets_unsafe(&words) {
+                bump(risk, Risk::Exec);
+                scan.segments.opaque = true;
+            }
             // From the name on: a deny rule matches past a leading
             // assignment, which already makes the call opaque to allow rules.
             let from = node.child_by_field_name("name").unwrap_or(node);
@@ -245,6 +255,25 @@ fn walk(node: Node, src: &[u8], scan: &mut Scan) {
             }
         }
         "pipeline" if piped_into_interpreter(node, src) => bump(risk, Risk::Destructive),
+        // `find . >/dev/null -delete`: the grammar parses every word after a
+        // redirect as one more destination of it, yet bash hands them to
+        // the command. Rate the command with those words put back, show
+        // deny/ask rules that line, and keep allow rules off it.
+        "redirected_statement" => {
+            let extra = words_after_redirect(node, src);
+            if let (false, Some(body)) = (extra.is_empty(), node.child_by_field_name("body"))
+                && body.kind() == "command"
+            {
+                let mut words = words_of(&arg_nodes(body), src);
+                words.extend(extra.iter().map(|w| unquote(w)));
+                bump(risk, command_risk(&words).max(Risk::Exec));
+                scan.segments.opaque = true;
+                scan.segments.commands.push(words.join(" "));
+            } else if !extra.is_empty() {
+                bump(risk, Risk::Exec);
+                scan.segments.opaque = true;
+            }
+        }
         "file_redirect" => {
             let r = redirect_risk(node, src);
             bump(risk, r);
@@ -305,6 +334,33 @@ fn runs_code_string(words: &[String]) -> bool {
     }
 }
 
+/// The words bash hands the command: a plainly quoted word (`'-delete'`,
+/// `"--force"`) is the same flag as the bare one, so the flag checks in
+/// `command_risk` must not see the quotes.
+fn words_of(nodes: &[Node], src: &[u8]) -> Vec<String> {
+    nodes.iter().map(|n| unquote(&text(*n, src))).collect()
+}
+
+/// `env NAME=value …`, possibly behind another wrapper, setting a variable
+/// outside `SAFE_ASSIGNMENTS` for the command it runs.
+fn env_sets_unsafe(words: &[String]) -> bool {
+    let Some((name, args)) = words.split_first() else {
+        return false;
+    };
+    let name = base(name);
+    let Some(inner) = wrapper_args(name, args) else {
+        return false;
+    };
+    let own = &args[..args.len() - inner.len()];
+    let sets = name == "env"
+        && own.iter().any(|a| {
+            !a.starts_with('-')
+                && a.split_once('=')
+                    .is_some_and(|(var, _)| !SAFE_ASSIGNMENTS.contains(&var))
+        });
+    sets || env_sets_unsafe(inner)
+}
+
 fn text(node: Node, src: &[u8]) -> String {
     node.utf8_text(src).unwrap_or_default().to_owned()
 }
@@ -359,17 +415,89 @@ fn wrapper_args<'a, T: AsRef<str>>(name: &str, args: &'a [T]) -> Option<&'a [T]>
     if name == "xargs" && args.first().is_some_and(|a| a.as_ref().starts_with('-')) {
         return None;
     }
-    let mut own = args
-        .iter()
-        .take_while(|a| a.as_ref().starts_with('-') || a.as_ref().contains('='))
-        .count();
+    let mut own = 0;
+    while let Some(a) = args.get(own).map(AsRef::as_ref) {
+        if takes_value(name, a) {
+            own += 2;
+        } else if a.starts_with('-') || a.contains('=') {
+            own += 1;
+        } else {
+            break;
+        }
+    }
     if name == "timeout" && args.get(own).is_some_and(|a| is_duration(a.as_ref())) {
         own += 1;
     }
     Some(args.get(own..).unwrap_or_default())
 }
 
+/// Whether `flag` is an option of wrapper `name` whose value is the next
+/// word (`env -u NAME`, `nice -n 5`, `timeout -s KILL`): that word is not
+/// the command the wrapper runs.
+fn takes_value(name: &str, flag: &str) -> bool {
+    matches!(
+        (name, flag),
+        ("env", "-u" | "--unset" | "-C" | "--chdir")
+            | ("exec", "-a")
+            | ("nice", "-n" | "--adjustment")
+            | ("timeout", "-s" | "--signal" | "-k" | "--kill-after")
+            | (
+                "stdbuf",
+                "-i" | "--input" | "-o" | "--output" | "-e" | "--error"
+            )
+    )
+}
+
+/// Whether a `READ_ONLY` command is used in a form that writes a file or
+/// runs a program: an output option (`sort -o`, `tree -o`), a helper
+/// program (`sort --compress-program`, `rg --pre`), or an output operand
+/// (`uniq in out`, `xxd in out`).
+fn writes_or_runs(name: &str, args: &[String]) -> bool {
+    // `short` anywhere in a cluster (`-ro out`), `long` bare or with `=value`.
+    let flag = |short: Option<char>, long: &str| {
+        args.iter().any(|a| {
+            a == long
+                || a.strip_prefix(long).is_some_and(|v| v.starts_with('='))
+                || short
+                    .is_some_and(|c| a.starts_with('-') && !a.starts_with("--") && a.contains(c))
+        })
+    };
+    // Operands, skipping the value of each option in `valued`.
+    let operands = |valued: &[&str]| {
+        let mut n = 0;
+        let mut it = args.iter();
+        while let Some(a) = it.next() {
+            if valued.contains(&a.as_str()) {
+                it.next();
+            } else if !a.starts_with('-') || a == "-" {
+                n += 1;
+            }
+        }
+        n
+    };
+    match name {
+        "sort" => flag(Some('o'), "--output") || flag(None, "--compress-program"),
+        "tree" => flag(Some('o'), "--output"),
+        "rg" => flag(None, "--pre") || flag(None, "--hostname-bin"),
+        "uniq" => operands(&["-f", "-s", "-w"]) > 1,
+        "xxd" => operands(&["-c", "-g", "-l", "-n", "-o", "-s"]) > 1,
+        _ => false,
+    }
+}
+
 fn command_risk(words: &[String]) -> Risk {
+    let risk = named_risk(words);
+    // The lists below name programs found on `PATH`. A name with a `/` in
+    // it (`./ls`, `/tmp/x/cat`) is whatever file sits there, so it is never
+    // vouched for as read-only.
+    if words.first().is_some_and(|name| name.contains('/')) {
+        risk.max(Risk::Exec)
+    } else {
+        risk
+    }
+}
+
+fn named_risk(words: &[String]) -> Risk {
     let Some((name, args)) = words.split_first() else {
         return Risk::Exec;
     };
@@ -399,8 +527,9 @@ fn command_risk(words: &[String]) -> Risk {
             _ => Risk::Exec,
         },
         "npm" | "pnpm" | "yarn" if args == ["test"] || args == ["run", "test"] => Risk::ReadOnly,
-        "find" if has("-delete") || has("-exec") || has("-execdir") || has("-ok") => Risk::Exec,
+        "find" if FIND_ACTIONS.iter().any(|flag| has(flag)) => Risk::Exec,
         "find" => Risk::ReadOnly,
+        n if READ_ONLY.contains(&n) && writes_or_runs(n, args) => Risk::Exec,
         n if READ_ONLY.contains(&n) => Risk::ReadOnly,
         _ => Risk::Exec,
     }
@@ -417,7 +546,7 @@ fn innermost<'a>(nodes: &'a [Node<'a>], src: &[u8]) -> &'a [Node<'a>] {
     };
     let name_text = text(*name_node, src);
     let name = base(&name_text);
-    let texts: Vec<String> = args.iter().map(|a| text(*a, src)).collect();
+    let texts = words_of(args, src);
     match wrapper_args(name, &texts) {
         Some(inner) if !inner.is_empty() => innermost(&args[texts.len() - inner.len()..], src),
         _ => nodes,
@@ -475,8 +604,16 @@ fn unquote(s: &str) -> String {
 fn git_risk(args: &[String]) -> Risk {
     let mut it = args.iter();
     let mut sub = None;
+    // `-c core.fsmonitor=prog`, `-c diff.external=prog`, `--exec-path=dir`:
+    // configuration that makes a read command run a program.
+    let mut configured = false;
     while let Some(a) = it.next() {
-        if a == "-C" || a == "-c" {
+        if a == "-c" || a == "--config-env" {
+            configured = true;
+            it.next();
+        } else if a.starts_with("--config-env=") || a.starts_with("--exec-path=") {
+            configured = true;
+        } else if a == "-C" {
             it.next();
         } else if !a.starts_with('-') {
             sub = Some(a.as_str());
@@ -490,6 +627,11 @@ fn git_risk(args: &[String]) -> Risk {
     });
     match sub {
         Some("diff" | "log" | "show") if effectful_read => Risk::Exec,
+        Some("status" | "diff" | "log" | "show" | "blame" | "rev-parse" | "ls-files")
+            if configured =>
+        {
+            Risk::Exec
+        }
         Some("status" | "diff" | "log" | "show" | "blame" | "rev-parse" | "ls-files") => {
             Risk::ReadOnly
         }
@@ -507,6 +649,12 @@ fn piped_into_interpreter(node: Node, src: &[u8]) -> bool {
     let mut cursor = node.walk();
     let names: Vec<String> = node
         .named_children(&mut cursor)
+        // `curl … 2>/dev/null | sh`: a member with a redirect is a
+        // `redirected_statement` around the command.
+        .map(|c| match c.kind() {
+            "redirected_statement" => c.child_by_field_name("body").unwrap_or(c),
+            _ => c,
+        })
         .filter(|c| c.kind() == "command")
         .filter_map(|c| command_name(c, src))
         .collect();
@@ -520,6 +668,26 @@ fn piped_into_interpreter(node: Node, src: &[u8]) -> bool {
         })
 }
 
+/// The words a `redirected_statement` carries after a redirect target: the
+/// second and later `destination` children of each `file_redirect`.
+fn words_after_redirect(node: Node, src: &[u8]) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut cursor = node.walk();
+    for redirect in node.children_by_field_name("redirect", &mut cursor) {
+        if redirect.kind() != "file_redirect" {
+            continue;
+        }
+        let mut inner = redirect.walk();
+        out.extend(
+            redirect
+                .children_by_field_name("destination", &mut inner)
+                .skip(1)
+                .map(|d| text(d, src)),
+        );
+    }
+    out
+}
+
 fn redirect_risk(node: Node, src: &[u8]) -> Risk {
     let dest = node
         .child_by_field_name("destination")
@@ -531,8 +699,10 @@ fn redirect_risk(node: Node, src: &[u8]) -> Risk {
         .find(|c| !c.is_named())
         .map(|c| text(c, src))
         .unwrap_or_default();
-    // Reading stdin or duplicating a descriptor changes no file.
-    if (op.contains('<') && !op.contains('>')) || dest.chars().all(|c| c.is_ascii_digit()) {
+    // Reading stdin or duplicating a descriptor changes no file. A number
+    // names a descriptor only after `>&`/`<&`: `> 1` writes a file called `1`.
+    let duplicates = op.ends_with('&') && dest.chars().all(|c| c.is_ascii_digit());
+    if (op.contains('<') && !op.contains('>')) || duplicates {
         return Risk::ReadOnly;
     }
     if dest.starts_with("/dev/") {
