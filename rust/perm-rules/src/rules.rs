@@ -245,9 +245,23 @@ fn lexical(path: &str) -> String {
 /// plain split goes wrong: `http:`/`https:`/`ws:`/`wss:`/`ftp:` need no
 /// `//`, a backslash ends the authority like a slash, a `://` inside the
 /// path or query is not a scheme separator, and one trailing dot names
-/// the same host.
+/// the same host. Spaces and control characters around the URL and every tab
+/// and line break in it are dropped first, as a URL parser does, and
+/// `view-source:` and `blob:` stand for the URL they wrap.
 fn host(url: &str) -> Option<String> {
     const SPECIAL: &[&str] = &["http", "https", "ws", "wss", "ftp"];
+    const WRAPPING: &[&str] = &["view-source", "blob"];
+    let url: String = url
+        .trim_matches(|c: char| c <= ' ')
+        .chars()
+        .filter(|c| !matches!(c, '\t' | '\n' | '\r'))
+        .collect();
+    let mut url = url.as_str();
+    while let Some((scheme, inner)) = url.split_once(':')
+        && WRAPPING.contains(&scheme.to_ascii_lowercase().as_str())
+    {
+        url = inner.trim_start_matches(|c: char| c <= ' ');
+    }
     let scheme_like = |s: &str| {
         s.starts_with(|c: char| c.is_ascii_alphabetic())
             && s.chars()
@@ -351,6 +365,8 @@ mod tests {
             "https:evil.test/?u=://example.com/",
             "https:/evil.test/?u=://example.com/",
             "evil.test/?u=://example.com/",
+            "view-source:https://evil.test/?u=https://example.com/",
+            "evil.test:https://example.com/",
         ] {
             assert!(!hit(rule, "web_fetch", other_host), "{other_host}");
         }
@@ -358,6 +374,12 @@ mod tests {
             "https://example.com./x",
             "https://API.Example.com.:443/x",
             "https://user@example.com/x",
+            " https://example.com/x",
+            "\t\u{1}https://example.com ",
+            "ht\ntps://exam\tple.com/x",
+            "view-source:https://example.com/x",
+            "View-Source: https://example.com/x",
+            "blob:https://example.com/0a1b",
             "example.com:8080/x",
             "example.com/x",
         ] {
