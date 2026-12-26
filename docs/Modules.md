@@ -39,6 +39,7 @@ side by side under `rust/`. How the groups relate is in [[Architecture]].
 | Crate | Version | Kind | Releasable | Purpose |
 | --- | --- | --- | --- | --- |
 | [[abi-drift]] | 0.1.0 | library | yes | Drift tests for generated bindings. |
+| [[cargo-profile-check]] | 0.1.0 | binary | yes | Checks that the `[profile.*]` sections of Cargo manifests match a shared template and prints one line per difference. |
 | [[sccache-r2]] | 0.1.0-alpha.1 | library and binary | yes | Library and binary that wire sccache to a Cloudflare R2 bucket from environment variables. |
 | [[target-prune]] | 0.2.0 | binary | yes | Binary that keeps a Cargo `target/` directory from growing: it keeps the artifacts of the last N build runs plus everything they transitively depend on and deletes the rest. |
 
@@ -71,6 +72,7 @@ side by side under `rust/`. How the groups relate is in [[Architecture]].
 | [[agent-loop]] | 0.1.0 | library | yes | A neutral LLM agent turn loop: submissions go in, events come out. |
 | [[llm-catalog]] | 0.1.0 | library | yes | A model catalog for LLM agents: for a model id, its context window, max output, efforts, capability flags and price. |
 | [[llm-http]] | 0.1.0 | library | yes | HTTP plumbing for LLM provider wires: credential lookup, auth headers, error mapping, retry with backoff and Server-Sent-Events framing. |
+| [[llm-testkit]] | 0.1.0 | library | yes | Re-exports the cassette of [[llm-http]]: record and replay HTTP bodies in tests with secrets masked. |
 | [[llm-wire]] | 0.1.0 | library | yes | The provider contract an agent loop depends on instead of any model backend: the `Provider` trait, the neutral request it takes and the event stream it returns. |
 | [[llm-wire-anthropic]] | 0.1.0 | library | yes | The Anthropic Messages wire over [[llm-wire]] and [[llm-http]]: request translation, the SSE stream parser and a streaming client. |
 | [[llm-wire-openai]] | 0.1.0 | library | yes | The OpenAI wires over [[llm-wire]] and [[llm-http]]: Chat Completions, also used for OpenAI-compatible endpoints, and the Responses API. |

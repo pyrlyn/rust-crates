@@ -27,9 +27,9 @@ the crates relate is in [[Architecture]].
 
 | Path | What |
 | --- | --- |
-| [`rust/`](../rust) | The workspace members: 41 crates plus the plugwright family under `rust/plugwright`. |
+| [`rust/`](../rust) | The workspace members: 43 crates plus the plugwright family under `rust/plugwright`. |
 | [`packages/swift/injecta`](../packages/swift/injecta) | A Swift package, the counterpart of the Rust crate injecta. Not part of the Cargo workspace. |
-| [`.github/workflows/`](../.github/workflows) | CI, the gated pipeline, the release path and selective publishing. |
+| [`.github/workflows/`](../.github/workflows) | CI, the release path and selective publishing. CI is generated from [`ci/cue`](../ci/cue). |
 | [`scripts/`](../scripts), [`.github/scripts/`](../.github/scripts) | Release helpers and their tests. |
 | [`Cargo.toml`](../Cargo.toml) | Workspace members, shared plugwright dependency versions, cargo-workspaces settings. |
 
@@ -37,7 +37,7 @@ the crates relate is in [[Architecture]].
 
 What exists today, at the commit these notes describe:
 
-- The workspace has 63 members: 41 crates directly under `rust/`, 18 `plugwright` crates and 4
+- The workspace has 65 members: 43 crates directly under `rust/`, 18 `plugwright` crates and 4
   plugwright examples. Two more Rust workspaces are deliberately excluded and keep their own
   `Cargo.lock`: `rust/injecta/bench` and `rust/plugwright/crates/plugwright-wasmer`.
 - Almost every crate is at version 0.1.0. `file-backup` and `target-prune` are at 0.2.0,
@@ -61,13 +61,15 @@ Planned work, as recorded in the plan files:
   `lock-file`, `dir-ops`, `daemon-core`, `local-endpoint` and `login-service`, and the consumer
   migrations that follow them.
 - [`plan.md`](../plan.md) holds the open tasks, including a planned `build-dir-kit` crate and a
-  `buildx-cli` tool (tasks T50 to T54). The background for those is [[research]].
+  `buildx-cli` tool (tasks T50 to T54). The background for those is
+  [[/research|build directory research]].
 - [`done.md`](../done.md) records finished tasks.
 
 ## Relation to other pyrlyn repositories
 
-- CI and releases call shared workflows from `pyrlyn/ci` (`ci-rust.yml`, `ci.yml`, `bump.yml`,
-  `notify-release-failure.yml`), referenced at `@main`.
+- `ci.yml` is generated from [`ci/cue`](../ci/cue) with the shared CUE module of `pyrlyn/ci`. The
+  comment command and the release path call shared workflows from the same repository
+  (`ci-command.yml`, `bump.yml`, `ci-rust.yml`, `notify-release-failure.yml`).
 - `renovate.json` extends the organization configuration in `pyrlyn/.github`.
 - Member `justfile`s can call `swarfr` to clean `target/` after tests; it is optional and the
   recipe is skipped when the tool is not installed.

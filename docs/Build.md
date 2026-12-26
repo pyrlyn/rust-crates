@@ -9,15 +9,19 @@ tags:
 
 ## Toolchain
 
-| Tool | Version | Pinned in | Used for |
-| --- | --- | --- | --- |
-| Rust | 1.99.1, profile `minimal`, components `rustfmt`, `clippy`, `rust-src` | [`rust-toolchain.toml`](../rust-toolchain.toml) and [`mise.toml`](../mise.toml) | Everything. CI installs Rust from `mise.toml`. |
-| sccache | 0.18.0 (Linux, macOS) | `mise.toml` | Optional compiler cache; `mise.toml` sets `RUSTC_WRAPPER` only where it is installed. |
-| mold | 2.42.1 (Linux) | `mise.toml` | Optional linker; `mise.toml` sets the Linux target rustflags only where it is installed. |
-| cargo-workspaces | 0.4.2 | `mise.toml` | `cargo ws` for selective publishing. |
-| jactionlint | 2.0.2 | `mise.toml` | Lints workflows, composite actions and `dependabot.yml`. |
-| hk | 2.5.0 | `mise.toml` | Runs jactionlint as a pre-push hook ([`hk.pkl`](../hk.pkl)). |
-| shellcheck | 0.11.0 | `mise.toml` | Used by jactionlint for `run:` scripts. |
+[`mise.toml`](../mise.toml) pins every tool; read the versions there. Rust is pinned a second time in
+[`rust-toolchain.toml`](../rust-toolchain.toml) for `rustup`, and CI fails when the two differ.
+
+| Tool | Used for |
+| --- | --- |
+| Rust, profile `minimal`, components `rustfmt`, `clippy`, `rust-src` | Everything. CI installs Rust from `mise.toml`. |
+| sccache (Linux, macOS) | Optional compiler cache; `mise.toml` sets `RUSTC_WRAPPER` only where it is installed. |
+| mold (Linux) | Optional linker; `mise.toml` sets the Linux target rustflags only where it is installed. |
+| cargo-workspaces | `cargo ws` for selective publishing. |
+| cue | Generates `ci.yml` and `ci-command.yml` from [`ci/cue`](../ci/cue). |
+| jactionlint | Lints workflows, composite actions and `dependabot.yml`. |
+| hk | Runs jactionlint as a pre-push hook ([`hk.pkl`](../hk.pkl)). |
+| shellcheck | Used by jactionlint for `run:` scripts. |
 
 `rust-src` is installed so that rustc quotes the standard library's source in diagnostics and
 trybuild's expected stderr is the same on every machine.
@@ -66,21 +70,17 @@ Most crates have a `justfile` whose `test` recipe runs `cargo test` and then an 
 
 ### Feature-specific checks
 
-The workspace test run builds default features only. CI runs these in addition, on Linux
-x86_64:
+The workspace test run builds default features only. On Linux x86_64 CI also runs `llm-http`
+without default features, the `otlp` feature of `telemetry-setup`, the Pulley features of the
+extism hosts, the Wasm builds of `llm-wire`, `llm-http` and the plugwright guest crates, and
+`cargo publish --dry-run` for the release-ready crates. The exact commands are in the `test` step
+of the `rust` job in [`ci.yml`](../.github/workflows/ci.yml). Examples:
 
 ```bash
 cargo test -p telemetry-setup --features otlp --locked
 cargo test -p llm-http --no-default-features --locked
-cargo clippy -p llm-http --no-default-features --all-targets --locked -- -D warnings
-cargo test -p llm-http --no-default-features --features test-util --locked
 cargo build -p llm-wire --target wasm32-unknown-unknown --locked
-cargo build -p llm-http --no-default-features --target wasm32-unknown-unknown --locked
-cargo clippy -p plugwright-loader --no-default-features --all-targets --locked -- -D warnings
 cargo clippy -p plugwright-sdk -p wasm-hello --target wasm32-unknown-unknown --locked -- -D warnings
-cargo test -p plugwright-host --benches --locked
-cargo test -p wasm-plugin-host -p plugwright-extism \
-  --features wasm-plugin-host/pulley,plugwright-extism/pulley --locked
 ```
 
 ### plugwright tasks
@@ -107,14 +107,29 @@ the workflows in this repository. See [[injecta-swift]].
 
 | Workflow | When | What |
 | --- | --- | --- |
-| [`ci.yml`](../.github/workflows/ci.yml) | push to `main`, pull requests, manual | `commits`: every commit subject of a pull request must be a conventional commit. `rust`: the shared `pyrlyn/ci` `ci-rust.yml` (fmt, clippy, check, tests) on Linux x86_64, Linux aarch64, macOS aarch64 and Windows x86_64, then on Linux x86_64 the feature-specific checks above and `cargo publish --dry-run` for the release-ready crates. `jactionlint`: workflow lint and `python3 .github/scripts/test_release.py`. |
-| [`pipeline.yml`](../.github/workflows/pipeline.yml) | push to `main`, pull requests, weekly, manual | The shared `pyrlyn/ci` `ci.yml`, configured by [`.github/infra.yml`](../.github/infra.yml): CodeQL for `actions` and `rust`, Semgrep and actionlint (named in the workflow's header comment), and SonarCloud with LCOV coverage from `cargo llvm-cov`. Snyk is off. |
+| [`ci.yml`](../.github/workflows/ci.yml) | a pull request once, when it is opened or marked ready for review; push to `main`, weekly, manual | The checks below. |
+| [`ci-command.yml`](../.github/workflows/ci-command.yml) | the comment `/ci` or `run ci` on a pull request | Starts `ci.yml` for the pull request's last commit. Later pushes start nothing by themselves. |
 | [`publish-crates.yml`](../.github/workflows/publish-crates.yml) | changes under `rust/`, `Cargo.toml`, `Cargo.lock`, `mise.toml` | Lists changed crates with `cargo ws changed` and runs `cargo ws publish --publish-as-is`; a dry run unless enabled (see below). |
 | [`bump.yml`](../.github/workflows/bump.yml) | manual | Starts a release of one crate. |
 | [`release.yml`](../.github/workflows/release.yml) | dispatched by `bump.yml` | Publishes the tagged crate. |
 
-Draft pull requests skip the `commits` and `rust` jobs, the pipeline and the publish dry run
-until they are marked ready for review.
+`ci.yml` and `ci-command.yml` are generated: edit [`ci/cue`](../ci/cue) and run
+`mise run ci:gen`. `mise run ci:check` fails when the committed files differ. The other workflows
+are written by hand.
+
+The jobs of `ci.yml`, in the order they start (a failed job stops the rest):
+
+1. Checks: `commits` (every commit subject of a pull request must be a conventional commit),
+   `rust / plan` (the two Rust pins agree), `rust / fmt`, `rust / clippy`, `jactionlint` (also
+   runs `python3 .github/scripts/test_release.py`), `cue` (`mise run ci:check`), `codeql`
+   (`actions` and `rust`) and `semgrep`.
+2. The `rust` job: check and tests on Linux x86_64 and aarch64, with the feature-specific checks
+   above on x86_64.
+3. The `rust-desktop` job: the same on macOS aarch64 and Windows x86_64.
+4. `pipeline / gate`: fails unless every job above succeeded.
+
+Draft pull requests skip all jobs, and the publish dry run, until they are marked ready for
+review.
 
 The conventional-commit check accepts the types `feat`, `fix`, `docs`, `style`, `refactor`,
 `perf`, `test`, `build`, `ci`, `chore` and `revert`, with an optional scope. release-plz

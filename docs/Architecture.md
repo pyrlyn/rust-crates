@@ -19,7 +19,8 @@ Cargo.toml            workspace members, [workspace.dependencies] for plugwright
 rust/<crate>/         one crate per directory (src, tests, README, own plan files)
 rust/plugwright/      the plugwright family: crates/, examples/, design.md, research.md
 packages/swift/       the Swift package Injecta (outside the Cargo workspace)
-.github/workflows/    ci, pipeline, bump, release, publish-crates
+.github/workflows/    ci and ci-command (generated from ci/cue), bump, release, publish-crates
+ci/cue/               the source of the generated workflows
 scripts/              release helper scripts and their tests
 ```
 
@@ -36,10 +37,10 @@ The groups are a reading aid; [[Modules]] lists every crate with a one-line purp
 | --- | --- |
 | Files and paths | [[app-home]], [[atomic-replace]], [[file-backup]], [[fs-kit]], [[change-preview]] |
 | Change-scoped checks | [[git-changed-paths]], [[path-gates]], [[cargo-changed-packages]], [[scoped-check]], [[workspace-graph]] |
-| Build and CI tooling | [[target-prune]], [[sccache-r2]], [[abi-drift]] |
+| Build and CI tooling | [[target-prune]], [[sccache-r2]], [[abi-drift]], [[cargo-profile-check]] |
 | Terminal output, text and images | [[operation-icons]], [[shell-completions]], [[text-sanitize]], [[gettext-catalog]], [[d2-render]], [[rgba-png]] |
 | Configuration, secrets, telemetry and storage | [[config-schema]], [[keychain-secret]], [[telemetry-setup]], [[sqlite-change-feed]] |
-| LLM agent stack | [[llm-wire]], [[llm-http]], [[llm-wire-anthropic]], [[llm-wire-openai]], [[llm-catalog]], [[agent-loop]], [[agent-ext]], [[agent-host-config]], [[mcp-client-host]], [[perm-rules]], [[shell-classify]], [[proc-sandbox]], [[speech-capture]] |
+| LLM agent stack | [[llm-wire]], [[llm-http]], [[llm-wire-anthropic]], [[llm-wire-openai]], [[llm-catalog]], [[agent-loop]], [[agent-ext]], [[agent-host-config]], [[mcp-client-host]], [[perm-rules]], [[shell-classify]], [[proc-sandbox]], [[speech-capture]], [[llm-testkit]] |
 | Local services | [[owner-listener]] |
 | Dependency injection | [[injecta]], [[injecta-macros]], [[injecta-swift]] |
 | Plugins | [[plugwright]], [[wasm-plugin-host]] |
@@ -64,6 +65,7 @@ graph LR
     llm-wire-anthropic --> llm-http
     llm-wire-openai --> llm-wire
     llm-wire-openai --> llm-http
+    llm-testkit --> llm-http
     injecta --> injecta-macros
     plugwright-build --> fs-kit
 ```
@@ -144,8 +146,7 @@ These hold across the workspace and are visible in the manifests and crate docs:
 
 ```mermaid
 flowchart TD
-    PR[pull request] --> CI[ci.yml: commit lint, fmt, clippy, tests on 4 targets, jactionlint]
-    PR --> PIPE[pipeline.yml: scans from pyrlyn/ci]
+    PR[pull request] --> CI[ci.yml: linters and scans, then Linux tests, then macOS and Windows]
     PR --> DRY[publish-crates.yml: dry run]
     CI --> MAIN[main]
     MAIN --> BUMP[bump.yml for one crate]

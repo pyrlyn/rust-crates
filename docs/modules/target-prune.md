@@ -31,7 +31,7 @@ Binary that keeps a Cargo `target/` directory from growing: it keeps the artifac
 - Units come from `.fingerprint/<name>-<hash>/`; the dependency graph is read from the fingerprint JSON files. If a kept unit has a dependency that maps to no unit, that profile directory is left untouched.
 - A profile directory whose `.cargo-lock` is held is skipped.
 - Unix only (Linux, macOS): on Windows the binary builds but exits with an error.
-- Benchmark notes are in [bench/RESULTS.md](../../rust/target-prune/bench/RESULTS.md). The background research for build-directory pruning is [[research|research.md]] at the repository root.
+- Benchmark notes are in [bench/RESULTS.md](../../rust/target-prune/bench/RESULTS.md). The background research for build-directory pruning is [[/research|research.md]] at the repository root.
 
 ## Dependencies
 

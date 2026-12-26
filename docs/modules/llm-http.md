@@ -44,7 +44,7 @@ HTTP plumbing for LLM provider wires: credential lookup, auth headers, error map
 ## Dependencies
 
 - Workspace crates it depends on: [[llm-wire]].
-- Workspace crates that depend on it: [[llm-wire-anthropic]], [[llm-wire-openai]].
+- Workspace crates that depend on it: [[llm-wire-anthropic]], [[llm-wire-openai]], [[llm-testkit]].
 - Third-party crates: `bytes`, `eventsource-stream`, `futures`, `http`, `keyring`, `reqwest`, `serde`, `serde_json`, `tokio`, `tokio-util`, `web-time`.
 
 ## Source and tests

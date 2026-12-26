@@ -28,7 +28,8 @@ Files and paths: [[app-home]], [[atomic-replace]], [[file-backup]], [[fs-kit]],
 Change-scoped checks: [[git-changed-paths]], [[path-gates]], [[cargo-changed-packages]],
 [[scoped-check]], [[workspace-graph]].
 
-Build and CI tooling: [[target-prune]], [[sccache-r2]], [[abi-drift]].
+Build and CI tooling: [[target-prune]], [[sccache-r2]], [[abi-drift]],
+[[cargo-profile-check]].
 
 Terminal output, text and images: [[operation-icons]], [[shell-completions]],
 [[text-sanitize]], [[gettext-catalog]], [[d2-render]], [[rgba-png]].
@@ -38,7 +39,7 @@ Configuration, secrets, telemetry and storage: [[config-schema]], [[keychain-sec
 
 LLM agent stack: [[llm-wire]], [[llm-http]], [[llm-wire-anthropic]], [[llm-wire-openai]],
 [[llm-catalog]], [[agent-loop]], [[agent-ext]], [[agent-host-config]], [[mcp-client-host]],
-[[perm-rules]], [[shell-classify]], [[proc-sandbox]], [[speech-capture]].
+[[perm-rules]], [[shell-classify]], [[proc-sandbox]], [[speech-capture]], [[llm-testkit]].
 
 Local services: [[owner-listener]].
 
@@ -55,7 +56,7 @@ Concurrency: [[lockstep]].
 - [[rust/plugwright/research|plugwright research]]: sources and rejected alternatives.
 - [[rust/lockstep/docs/research|lockstep research]]: how lockstep is meant to prevent
   deadlocks, and what it reuses.
-- [[research]]: keeping only the last builds in a Cargo `target/` directory.
+- [[/research|build directory research]]: keeping only the last builds in a Cargo `target/` directory.
 - [[performance]]: what injecta costs at run time, with measurements.
 - [[SONARCLOUD]]: SonarCloud setup for maintainers.
 
