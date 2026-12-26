@@ -147,6 +147,8 @@ _testCommand: """
 	  cargo publish --dry-run -p text-sanitize --locked
 	  cargo publish --dry-run -p llm-testkit --locked
 	  cargo publish --dry-run -p sqlitex-vector --locked
+	  # Off by default: SIMD kernels (the crate's other `unsafe` module) and rayon inserts.
+	  cargo test -p sqlitex-vector --features simd,parallel --locked
 	  cargo publish --dry-run -p sqlite-change-feed --locked
 	  cargo publish --dry-run -p abi-drift --locked
 	  cargo publish --dry-run -p keychain-secret --locked

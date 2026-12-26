@@ -5,14 +5,16 @@ labelled `vecdb-*` below). Compared engines: `sqlitex-vector` (f32 and i8),
 `qdrant-edge` 0.9, and an exact brute-force scan over SQLite BLOBs
 (`sqlite-brute`, cox's own store; that engine was not carried over). Raw rows:
 [`bench-results.jsonl`](bench-results.jsonl). The numbers have not been re-run
-since the move; the code paths measured are unchanged.
+since the move. Since then inserts also look for an equal vector and `open`
+checks the file, so treat the build, insert and cold-start figures as
+approximate.
 
 ## Setup
 
 - Data: 100,000 base vectors + 10,000 insert vectors, dim 384, cosine,
   1,000 queries. Half uniform-on-sphere (hard case), half clustered around
   256 centres (realistic embedding-like case). Ground truth by exact search.
-- Machine: Ivan's Mac (Apple Silicon), release build, page cache warm.
+- Machine: an Apple Silicon Mac, release build, page cache warm.
 - Each phase runs in a fresh process under `/usr/bin/time -l` (peak RSS).
 - Recall@10 grading: < 0.85 FAIL, >= 0.90 prototype, >= 0.95 production.
 
@@ -133,7 +135,7 @@ Nothing here runs in CI or `cargo test`. Running the benchmark is manual.
 
 ```sh
 cargo build --release -p sqlitex-vector --features bench --bin vecbench
-B=target/release/vecbench W=/tmp/vecbench            # any scratch dir, needs ~2 GB
+B=target/release/vecbench W=target/vecbench          # scratch dir inside the repository, needs ~2 GB
 $B gen $W/data 100000 384 1000 10000                  # dataset + exact ground truth
 python3 rust/sqlitex/sqlitex-vector/scripts/vector_bench.py $B $W vecdb-m16 vecdb-m32 vecdb-m32-i8
 python3 rust/sqlitex/sqlitex-vector/scripts/vector_bench_report.py $W/results.jsonl

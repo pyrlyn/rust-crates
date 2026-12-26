@@ -28,10 +28,12 @@ impl Db {
         let flags = ffi::SQLITE_OPEN_READWRITE | ffi::SQLITE_OPEN_CREATE | ffi::SQLITE_OPEN_NOMUTEX;
         // SAFETY: valid C string and out pointer.
         let rc = unsafe { ffi::sqlite3_open_v2(c.as_ptr(), &mut raw, flags, ptr::null()) };
+        // SQLite returns a handle even on failure; `Drop` closes it.
+        let db = Self { raw };
         if rc != ffi::SQLITE_OK {
             return Err(errmsg(raw));
         }
-        Ok(Self { raw })
+        Ok(db)
     }
 
     pub fn exec(&self, sql: &str) -> Result<()> {

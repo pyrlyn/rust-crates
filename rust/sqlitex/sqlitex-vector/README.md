@@ -47,7 +47,9 @@ removes it. The qdrant-edge comparison is a separate, unpublished crate in
 
 From the recorded benchmark (100k x 384, synthetic): recall@10 >= 0.95 needs
 `m = 32` and `ef_search = 1024`. With `Quant::I8` that gave recall 0.95,
-p50 10 ms, 58 MiB on disk, ~28 ms cold start, ~3k QPS at 16 threads.
+p50 10 ms and 96 QPS on one thread, 58 MiB on disk, ~28 ms cold start.
+Throughput with many threads was only measured at `ef_search = 512` (recall
+0.88): ~3k QPS at 16 threads.
 Clustered (embedding-like) data reaches recall 0.986 already at `ef_search = 64`
 (~1 ms). Full tables: [docs/benchmark.md](docs/benchmark.md).
 `Params::for_recall(Recall::P90 | Recall::P95, quant)` returns these settings
@@ -66,6 +68,19 @@ cargo test -p sqlitex-vector
 
 Unit tests sit in `src/lib.rs`; integration tests of the public API in `tests/`.
 Benchmarks are manual and never run in CI.
+
+## Limits and guarantees
+
+- Repeated vectors are fine in any number: equal ones (after normalization) are
+  kept as copies of one graph node, and every copy can be returned.
+- `save` may run while other threads insert. It waits for the inserts in
+  progress and holds back new ones until its transaction ends, so the file
+  always holds a complete graph; searches go on meanwhile.
+- `open` checks the whole file and returns an error if pages are missing or
+  links point nowhere. It also refuses `m` outside 2 to 32767,
+  `ef_construction = 0` and `dim = 0`.
+- `insert` refuses vectors with NaN or infinite values; a query like that, or
+  one of another dimension, returns no hits.
 
 ## Limitations
 

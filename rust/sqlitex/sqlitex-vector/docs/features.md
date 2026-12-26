@@ -107,7 +107,7 @@ and the mode and vectors survive a reopen.
 
 **How it works.** `VecDb::insert_batch(ids, vectors)` takes `n` ids and `n * dim`
 values in row-major order. It checks the lengths first (on a mismatch it
-returns an error and inserts nothing), inserts every row, then calls `save`,
+returns an error and inserts nothing, as for a vector that is not finite), inserts every row, then calls `save`,
 which writes all dirty pages and the meta row in one `BEGIN IMMEDIATE ...
 COMMIT` transaction. It returns the number of pages written. With the
 `parallel` feature the rows go through `rayon`'s `into_par_iter` on the
