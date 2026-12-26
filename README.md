@@ -41,6 +41,7 @@ Small, focused Rust crates shared by the creator's projects (`ketch`, `rtok`, `s
 | [`scoped-check`](rust/scoped-check) | Run only the check commands a change touches (binary) |
 | [`telemetry-setup`](rust/telemetry-setup) | `tracing` setup: rotating JSON log, stderr log, optional OTLP traces, secrets masked before they leave the process |
 | [`sqlite-change-feed`](rust/sqlite-change-feed) | Change feed for a SQLite database shared between processes: `PRAGMA data_version` through Diesel |
+| [`sqlitex-vector`](rust/sqlitex/sqlitex-vector) | HNSW vector index persisted in one SQLite file, optional `i8` quantization, lock-free concurrent search |
 | [`wasm-plugin-host`](rust/wasm-plugin-host) | Run WebAssembly plugins with extism: a worker thread per plugin, memory cap, per-call deadlines, control lane before events |
 | [`workspace-graph`](rust/workspace-graph) | Load a workspace's direct dependency graph and assert rules over it in tests (not published) |
 | [`target-prune`](rust/target-prune) | Keep the last N cargo build runs in `target/` plus their dependencies, drop the rest; per-dir and total size budgets, incremental cleanup (binary) |
