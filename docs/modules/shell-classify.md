@@ -27,6 +27,7 @@ Rates a bash command line before anything runs it, using tree-sitter-bash.
 ## Behavior and limits
 
 - Wrappers such as `nohup` and `timeout 5` and the script of `sh -c '...'` are looked through, so a rule sees the command they hide.
+- `env -S` and `env --split-string` run a string the split does not read, so in every spelling the line is opaque and at least `Exec`. The same goes for any `env` option the crate does not know.
 
 ## Dependencies
 

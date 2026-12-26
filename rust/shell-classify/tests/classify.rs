@@ -197,6 +197,11 @@ fn wrappers_are_unwrapped_for_risk_and_segments() {
             vec!["env -u echo rm -rf x", "rm -rf x"],
         ),
         (
+            "env -iu echo rm -rf x",
+            Risk::Destructive,
+            vec!["env -iu echo rm -rf x", "rm -rf x"],
+        ),
+        (
             "nice -n 5 rm -rf x",
             Risk::Destructive,
             vec!["nice -n 5 rm -rf x", "rm -rf x"],
@@ -215,6 +220,11 @@ fn wrappers_are_unwrapped_for_risk_and_segments() {
             "exec -a cat rm -rf x",
             Risk::Destructive,
             vec!["exec -a cat rm -rf x", "rm -rf x"],
+        ),
+        (
+            "exec -ca echo rm -rf x",
+            Risk::Destructive,
+            vec!["exec -ca echo rm -rf x", "rm -rf x"],
         ),
         (
             "stdbuf -o L rm -rf x",
@@ -310,6 +320,62 @@ fn quoted_flags_and_names_are_rated_like_bare_ones() {
 }
 
 #[test]
+fn quotes_inside_a_flag_do_not_hide_it() {
+    for (line, risk) in [
+        ("find . -d\"elete\"", Risk::Exec),
+        ("find . -d'elete'", Risk::Exec),
+        ("find . -\\delete", Risk::Exec),
+        ("find . $'-delete'", Risk::Exec),
+        ("rm -\"rf\" x", Risk::Destructive),
+        ("git push --for'ce'", Risk::Destructive),
+        ("grep \"it's\" file", Risk::ReadOnly),
+        ("grep \"a \\\"b\\\"\" file", Risk::ReadOnly),
+    ] {
+        assert_eq!(classify(line), risk, "{line}");
+    }
+}
+
+#[test]
+fn env_split_string_is_opaque_in_every_spelling() {
+    // GNU and BSD `env -S` split the string and run it.
+    for line in [
+        "env -S 'rm -rf x'",
+        "env -S'rm -rf x'",
+        "env '-Srm -rf x'",
+        "env \"-S rm -rf x\"",
+        "env -\"S\"'rm -rf x'",
+        "env $'-Srm -rf x'",
+        "env -iS 'ls -l'",
+        "env -S ls",
+        "env -vS'rm x'",
+        "env --split-string='rm -rf x'",
+        "env '--split-string=rm -rf x'",
+        "env --split-string ls",
+        "env --split='rm x'",
+        "env -u HOME -S'rm x'",
+        "env LANG=C -i '-Srm x'",
+        "nohup env '-Srm -rf x'",
+        "env -P /tmp/evil ls",
+    ] {
+        assert_ne!(classify(line), Risk::ReadOnly, "{line}");
+        assert!(segments(line).opaque, "{line}");
+    }
+    for line in [
+        "env -i ls",
+        "env - ls",
+        "env -- ls",
+        "env -u SHELL ls",
+        "env -uSHELL ls",
+        "env -C /Srv ls",
+        "env --unset=SHELL ls",
+        "env --ignore-environment ls",
+    ] {
+        assert_eq!(classify(line), Risk::ReadOnly, "{line}");
+        assert!(!segments(line).opaque, "{line}");
+    }
+}
+
+#[test]
 fn a_command_given_by_path_is_not_read_only() {
     for line in [
         "./ls",
@@ -347,7 +413,10 @@ fn read_only_commands_with_an_output_or_a_helper_program_are_not_read_only() {
         "sort -ro out.txt in.txt",
         "sort --output=out.txt in.txt",
         "sort --output out.txt in.txt",
+        "sort --outpu out.txt in.txt",
+        "sort --o=out.txt in.txt",
         "sort --compress-program=prog in.txt",
+        "sort --compress-prog prog in.txt",
         "uniq in.txt out.txt",
         "uniq -c -f 1 in.txt out.txt",
         "xxd in.bin out.hex",

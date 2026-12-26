@@ -217,8 +217,9 @@ fn walk(node: Node, src: &[u8], scan: &mut Scan) {
             bump(risk, command_risk(&words));
             scan.segments.opaque |= runs_code_string(&words);
             // `env PATH=/tmp/evil git status` is the bare-prefix form
-            // (`variable_assignment` below) spelled through `env`.
-            if env_sets_unsafe(&words) {
+            // (`variable_assignment` below) spelled through `env`, and
+            // `env -S'rm x'` runs a string nothing here has split.
+            if env_is_unsafe(&words) {
                 bump(risk, Risk::Exec);
                 scan.segments.opaque = true;
             }
@@ -265,7 +266,7 @@ fn walk(node: Node, src: &[u8], scan: &mut Scan) {
                 && body.kind() == "command"
             {
                 let mut words = words_of(&arg_nodes(body), src);
-                words.extend(extra.iter().map(|w| unquote(w)));
+                words.extend(extra.iter().map(|w| dequote(w)));
                 bump(risk, command_risk(&words).max(Risk::Exec));
                 scan.segments.opaque = true;
                 scan.segments.commands.push(words.join(" "));
@@ -334,16 +335,73 @@ fn runs_code_string(words: &[String]) -> bool {
     }
 }
 
-/// The words bash hands the command: a plainly quoted word (`'-delete'`,
-/// `"--force"`) is the same flag as the bare one, so the flag checks in
+/// The words bash hands the command: a quoted word (`'-delete'`, `"--force"`,
+/// `-d"elete"`) is the same flag as the bare one, so the flag checks in
 /// `command_risk` must not see the quotes.
 fn words_of(nodes: &[Node], src: &[u8]) -> Vec<String> {
-    nodes.iter().map(|n| unquote(&text(*n, src))).collect()
+    nodes.iter().map(|n| dequote(&text(*n, src))).collect()
 }
 
-/// `env NAME=value …`, possibly behind another wrapper, setting a variable
-/// outside `SAFE_ASSIGNMENTS` for the command it runs.
-fn env_sets_unsafe(words: &[String]) -> bool {
+/// `word` after bash's quote removal: quotes and escaping backslashes go,
+/// wherever in the word they are. Nothing is expanded, and the escapes of
+/// `$'…'` are kept as written.
+fn dequote(word: &str) -> String {
+    let mut out = String::with_capacity(word.len());
+    let mut quote = None;
+    let mut chars = word.chars().peekable();
+    while let Some(c) = chars.next() {
+        match (quote, c) {
+            (None, '$') if matches!(chars.peek(), Some('\'' | '"')) => {}
+            (None, '\'' | '"') => quote = Some(c),
+            (Some(q), _) if c == q => quote = None,
+            (None, '\\') => out.extend(chars.next().filter(|n| *n != '\n')),
+            (Some('"'), '\\') => match chars.peek() {
+                Some('$' | '`' | '"' | '\\') => out.extend(chars.next()),
+                Some('\n') => {
+                    chars.next();
+                }
+                _ => out.push(c),
+            },
+            _ => out.push(c),
+        }
+    }
+    out
+}
+
+/// `env` options that only change the environment or the directory the
+/// command gets. Every other one is not vouched for: `-S`/`--split-string`
+/// in any spelling (`-iS`, `--split`) runs a string, BSD's `-P` changes
+/// where the command is looked up.
+fn env_option_is_plain(option: &str) -> bool {
+    if let Some(long) = option.strip_prefix("--") {
+        let name = long.split('=').next().unwrap_or(long);
+        return matches!(
+            name,
+            "" | "ignore-environment"
+                | "null"
+                | "unset"
+                | "chdir"
+                | "debug"
+                | "default-signal"
+                | "ignore-signal"
+                | "block-signal"
+                | "list-signal-handling"
+                | "help"
+                | "version"
+        );
+    }
+    // A cluster: `u` and `C` take the rest of the word as their value.
+    let cluster = option.trim_start_matches('-');
+    matches!(
+        cluster.trim_start_matches(['i', '0', 'v']).chars().next(),
+        None | Some('u' | 'C')
+    )
+}
+
+/// `env …`, possibly behind another wrapper, that sets a variable outside
+/// `SAFE_ASSIGNMENTS` for the command it runs, or carries an option that can
+/// change what runs (`env_option_is_plain`).
+fn env_is_unsafe(words: &[String]) -> bool {
     let Some((name, args)) = words.split_first() else {
         return false;
     };
@@ -352,13 +410,16 @@ fn env_sets_unsafe(words: &[String]) -> bool {
         return false;
     };
     let own = &args[..args.len() - inner.len()];
-    let sets = name == "env"
+    let unsafe_here = name == "env"
         && own.iter().any(|a| {
-            !a.starts_with('-')
-                && a.split_once('=')
+            if a.starts_with('-') {
+                !env_option_is_plain(a)
+            } else {
+                a.split_once('=')
                     .is_some_and(|(var, _)| !SAFE_ASSIGNMENTS.contains(&var))
+            }
         });
-    sets || env_sets_unsafe(inner)
+    unsafe_here || env_is_unsafe(inner)
 }
 
 fn text(node: Node, src: &[u8]) -> String {
@@ -433,19 +494,24 @@ fn wrapper_args<'a, T: AsRef<str>>(name: &str, args: &'a [T]) -> Option<&'a [T]>
 
 /// Whether `flag` is an option of wrapper `name` whose value is the next
 /// word (`env -u NAME`, `nice -n 5`, `timeout -s KILL`): that word is not
-/// the command the wrapper runs.
+/// the command the wrapper runs. The option may end a cluster (`env -iu
+/// NAME`); one that carries its value in the same word (`-uNAME`) takes no
+/// other word.
 fn takes_value(name: &str, flag: &str) -> bool {
-    matches!(
-        (name, flag),
-        ("env", "-u" | "--unset" | "-C" | "--chdir")
-            | ("exec", "-a")
-            | ("nice", "-n" | "--adjustment")
-            | ("timeout", "-s" | "--signal" | "-k" | "--kill-after")
-            | (
-                "stdbuf",
-                "-i" | "--input" | "-o" | "--output" | "-e" | "--error"
-            )
-    )
+    let (short, long): (&[char], &[&str]) = match name {
+        "env" => (&['u', 'C'], &["--unset", "--chdir"]),
+        "exec" => (&['a'], &[]),
+        "nice" => (&['n'], &["--adjustment"]),
+        "timeout" => (&['s', 'k'], &["--signal", "--kill-after"]),
+        "stdbuf" => (&['i', 'o', 'e'], &["--input", "--output", "--error"]),
+        _ => return false,
+    };
+    if flag.starts_with("--") {
+        return long.contains(&flag);
+    }
+    flag.strip_prefix('-')
+        .and_then(|cluster| cluster.split_once(short))
+        .is_some_and(|(_, value)| value.is_empty())
 }
 
 /// Whether a `READ_ONLY` command is used in a form that writes a file or
@@ -453,11 +519,12 @@ fn takes_value(name: &str, flag: &str) -> bool {
 /// program (`sort --compress-program`, `rg --pre`), or an output operand
 /// (`uniq in out`, `xxd in out`).
 fn writes_or_runs(name: &str, args: &[String]) -> bool {
-    // `short` anywhere in a cluster (`-ro out`), `long` bare or with `=value`.
+    // `short` anywhere in a cluster (`-ro out`), `long` bare or with
+    // `=value`, also shortened as getopt allows (`--outp`).
     let flag = |short: Option<char>, long: &str| {
         args.iter().any(|a| {
-            a == long
-                || a.strip_prefix(long).is_some_and(|v| v.starts_with('='))
+            let name = a.split('=').next().unwrap_or(a);
+            (name.len() > 2 && long.starts_with(name))
                 || short
                     .is_some_and(|c| a.starts_with('-') && !a.starts_with("--") && a.contains(c))
         })
