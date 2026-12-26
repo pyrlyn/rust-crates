@@ -52,6 +52,7 @@ workflows: release: {
 			}
 			steps: [{
 				uses: shared.#Actions.checkout.ref
+				with: "persist-credentials": false
 			}, {
 				name: "Is this run on the release tag?"
 				id:   "decide"
@@ -129,7 +130,10 @@ workflows: release: {
 			"runs-on": "ubuntu-latest"
 			steps: [{
 				uses: shared.#Actions.checkout.ref
-				with: ref: "${{ needs.version.outputs.ref }}"
+				with: {
+					ref:                   "${{ needs.version.outputs.ref }}"
+					"persist-credentials": false
+				}
 			}, {
 				uses: shared.#Actions.rustCache.ref
 			}, {
@@ -171,7 +175,10 @@ workflows: release: {
 			permissions: contents: "write"
 			steps: [{
 				uses: shared.#Actions.checkout.ref
-				with: ref: "${{ needs.version.outputs.ref }}"
+				with: {
+					ref:                   "${{ needs.version.outputs.ref }}"
+					"persist-credentials": false
+				}
 			}, {
 				name: "Publish release"
 				env: {
