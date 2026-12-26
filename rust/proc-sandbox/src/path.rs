@@ -49,7 +49,9 @@ pub enum ConfineError {
 ///
 /// A non-existent leaf inside an existing, confined directory is allowed
 /// (`write` targets a path that doesn't exist yet); the root itself is
-/// allowed.
+/// allowed. A symlink whose target does not exist is refused with
+/// [`ConfineError::Io`]: a write through it would create the target,
+/// wherever that is.
 pub fn confine(roots: &[PathBuf], cwd: &Path, input: &str) -> Result<PathBuf, ConfineError> {
     reject_unsafe_syntax(input, roots)?;
 
@@ -154,7 +156,10 @@ fn deepest_existing_ancestor(path: &Path) -> (PathBuf, Vec<OsString>) {
     let mut end = components.len();
     while end > 0 {
         let candidate: PathBuf = components[..end].iter().copied().collect();
-        if candidate.exists() {
+        // `symlink_metadata`, not `exists`: a dangling link is there, and
+        // `canonicalize` then fails on it instead of the link passing as a
+        // new leaf of its directory.
+        if candidate.symlink_metadata().is_ok() {
             let tail = components[end..]
                 .iter()
                 .map(|c| c.as_os_str().to_os_string())
@@ -246,5 +251,30 @@ mod tests {
         let outside = real.join("b.txt").to_string_lossy().into_owned();
         let err = confine(std::slice::from_ref(&root), &root, &outside).expect_err("outside");
         assert!(matches!(err, ConfineError::Confined { .. }));
+    }
+
+    /// A write through a dangling link creates the file the link names, so
+    /// the link is the thing to check, not the directory that holds it.
+    #[cfg(unix)]
+    #[test]
+    fn a_dangling_symlink_out_of_the_root_is_refused() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let real = std::fs::canonicalize(dir.path()).expect("canonicalize tempdir");
+        let root = real.join("root");
+        std::fs::create_dir(&root).expect("mkdir");
+        std::os::unix::fs::symlink(real.join("outside.txt"), root.join("leak")).expect("symlink");
+        std::os::unix::fs::symlink(real.join("gone"), root.join("dir")).expect("symlink");
+
+        for input in ["leak", "dir/new.txt"] {
+            assert!(
+                confine(std::slice::from_ref(&root), &root, input).is_err(),
+                "{input}"
+            );
+        }
+        // A link that resolves is still followed and judged by its target.
+        std::fs::write(root.join("a.txt"), b"hi").expect("write fixture");
+        std::os::unix::fs::symlink(root.join("a.txt"), root.join("ok")).expect("symlink");
+        let got = confine(std::slice::from_ref(&root), &root, "ok").expect("confine");
+        assert_eq!(got, root.join("a.txt"));
     }
 }

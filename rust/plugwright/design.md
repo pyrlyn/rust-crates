@@ -1,8 +1,15 @@
+---
+title: plugwright design
+tags:
+  - rust-crates
+  - spec
+---
+
 # plugwright — design
 
 Rust library that **builds, caches, loads, isolates and unloads plugins**: native `cdylib`
 (`.so`/`.dylib`/`.dll`) through `libloading`, and Wasm modules through a pluggable engine layer
-(wasmtime, wasmi, wasmer, or a third-party engine). Research and sources: [research.md](research.md).
+(wasmtime, wasmi, wasmer, or a third-party engine). Research and sources: [[rust/plugwright/research|research.md]].
 Tasks: [plan.md](plan.md), finished ones (T01–T41) in [done.md](done.md); F1–F9 in [ideas.md](ideas.md).
 
 Crate name `plugwright` and every `plugwright-*` sub-crate name were free on crates.io on 2026-10-14.

@@ -324,7 +324,10 @@ impl Catalog {
 
     fn overlay_model(&mut self, model: &ProviderModel, source: &RowSource) {
         let row = self.row_mut(&model.id, source);
-        row.context_window = Some(model.context_window);
+        // `0` is `ProviderModel`'s "not declared": keep the row's window.
+        if model.context_window > 0 {
+            row.context_window = Some(model.context_window);
+        }
         if model.display_name.is_some() {
             row.display_name.clone_from(&model.display_name);
         }
@@ -609,6 +612,19 @@ source_url = "https://example.test"
         assert_eq!(row.efforts, vec![Effort::Low, Effort::High]);
         // The price layer is untouched by the config layer: still built-in.
         assert!(row.price.is_some());
+    }
+
+    #[test]
+    fn config_model_without_a_context_window_keeps_the_builtin_one() {
+        let config = vec![ProviderModel {
+            id: "claude-haiku-4-5".into(),
+            efforts: vec![Effort::Low],
+            ..ProviderModel::default()
+        }];
+        let catalog = Catalog::load(&config, &[], None).expect("catalog");
+        let row = catalog.get("claude-haiku-4-5").expect("haiku row");
+        assert_eq!(row.context_window, Some(200_000));
+        assert_eq!(row.efforts, vec![Effort::Low]);
     }
 
     #[test]

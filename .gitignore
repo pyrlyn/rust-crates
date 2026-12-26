@@ -2,6 +2,8 @@
 **/target
 .serena/
 .rtok/
+.obsidian/workspace*.json
+.obsidian/cache
 __pycache__/
 
 # Checkout of pyrlyn/ci that ci/cue/gen.sh fetches.
