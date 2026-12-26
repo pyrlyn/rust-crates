@@ -46,8 +46,15 @@ pub trait Compressor {
     fn algorithm(&self) -> Algorithm;
     /// Compress `data`, returning a tagged blob.
     fn compress(&self, data: &[u8]) -> Result<Vec<u8>, Error>;
-    /// Decompress a tagged blob produced by [`Compressor::compress`].
-    fn decompress(&self, data: &[u8]) -> Result<Vec<u8>, Error>;
+    /// Decompress a tagged blob produced by [`Compressor::compress`], up to
+    /// [`DEFAULT_LIMIT`] bytes.
+    fn decompress(&self, data: &[u8]) -> Result<Vec<u8>, Error> {
+        self.decompress_with_limit(data, DEFAULT_LIMIT)
+    }
+    /// Decompress a tagged blob to at most `limit` bytes. Longer output is
+    /// [`Error::TooLarge`], and no more than about `limit` bytes of it are
+    /// held in memory.
+    fn decompress_with_limit(&self, data: &[u8], limit: usize) -> Result<Vec<u8>, Error>;
 }
 ```
 
@@ -59,6 +66,9 @@ The trait is object safe (`&dyn Compressor` is used in tests). Supporting API:
   `expect_header(data, expected) -> Result<&[u8], Error>`.
 - Free function `decompress(data)` — reads the tag and dispatches to the default
   compressor for it, or returns `Error::AlgorithmDisabled` if that feature is off.
+- Free function `decompress_with_limit(data, limit)` and `DEFAULT_LIMIT`
+  (1,000,000,000 bytes, SQLite's default `SQLITE_MAX_LENGTH`), the limit of
+  `decompress`.
 
 ## Features
 
@@ -105,9 +115,11 @@ are unassigned.
   (from the free `decompress`).
 - `TagMismatch { expected, found }` — a specific compressor was given another
   algorithm's blob.
+- `TooLarge { algorithm, limit }` — the output is longer than the limit.
 - `Codec { algorithm, message }` — the codec failed (corrupt data, codec I/O).
 
-No panics on malformed input; all paths return `Result`.
+No panics on malformed input; all paths return `Result`. The lz4 size prefix is checked
+against the block length (at most 255 times) and the limit before a buffer is allocated.
 
 ## Tests
 
@@ -138,10 +150,10 @@ Local: `cargo hack test -p sqlitex-compress --feature-powerset` (or a loop over
 
 ### CI
 
-The workspace CI run only builds default features (= none), so `ci.yml` needs a
-step that runs the feature powerset for `sqlitex-compress` (test + clippy
-`-D warnings`), and a `cargo tree` check that the no-feature build links none of
-`brotli`, `zstd`, `lz4_flex` (same pattern as the `llm-http` step). Not added yet.
+The workspace CI run only builds default features (= none), so on Linux x86_64 the
+`test` step of `ci/cue/ci.cue` also runs the feature powerset for `sqlitex-compress`
+(test + clippy `-D warnings`), and a `cargo tree` check that the no-feature build links
+none of `brotli`, `zstd`, `lz4_flex` (same pattern as the `llm-http` step).
 
 ## Docs
 
@@ -324,7 +336,6 @@ algorithm. Behaviour:
 ## Open questions
 
 - Reserve `0x00` for "uncompressed"?
-- Should `decompress` allow a size limit to guard against decompression bombs?
 - Pure-Rust zstd (`ruzstd`) for decompress-only / wasm builds?
 - Is MSRV 1.86 aligned with the rest of the workspace?
 - Publish to crates.io now or after SQL functions land?

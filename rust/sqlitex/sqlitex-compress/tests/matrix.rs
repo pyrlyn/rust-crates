@@ -2,7 +2,9 @@
 //! of `brotli`, `zstd` and `lz4` (see plan.md, "Feature matrix").
 #![allow(unused_imports, dead_code)]
 
-use sqlitex_compress::{decompress, split_header, Algorithm, Compressor, Error};
+use sqlitex_compress::{
+    decompress, decompress_with_limit, split_header, Algorithm, Compressor, Error,
+};
 
 fn random(n: usize, seed: u64) -> Vec<u8> {
     let mut x = seed | 1;
@@ -165,7 +167,62 @@ fn cross_tag_mismatch() {
 }
 
 #[test]
+fn output_up_to_the_limit_is_returned() {
+    let input = b"0123456789".repeat(1000);
+    for c in enabled() {
+        let packed = c.compress(&input).unwrap();
+        for limit in [input.len(), input.len() + 1, usize::MAX] {
+            assert_eq!(c.decompress_with_limit(&packed, limit).unwrap(), input);
+            assert_eq!(decompress_with_limit(&packed, limit).unwrap(), input);
+        }
+        let empty = c.compress(&[]).unwrap();
+        assert!(c.decompress_with_limit(&empty, 0).unwrap().is_empty());
+    }
+}
+
+#[test]
+fn output_over_the_limit_is_an_error() {
+    let input = vec![0u8; 8 << 20];
+    for c in enabled() {
+        let packed = c.compress(&input).unwrap();
+        assert!(packed.len() < input.len() / 100, "{:?}", c.algorithm());
+        for limit in [0, 1 << 16, input.len() - 1] {
+            for r in [
+                c.decompress_with_limit(&packed, limit),
+                decompress_with_limit(&packed, limit),
+            ] {
+                assert!(
+                    matches!(r, Err(Error::TooLarge { algorithm, limit: l })
+                        if algorithm == c.algorithm() && l == limit),
+                    "{:?}, limit {limit}",
+                    c.algorithm()
+                );
+            }
+        }
+    }
+}
+
+#[cfg(feature = "lz4")]
+#[test]
+fn lz4_false_size_prefix_is_an_error() {
+    // 5 bytes that claim about 4 GiB, 256 MiB and 1 KiB of output.
+    for size in [[0xFF, 0xFF, 0xFF, 0xFF], [0, 0, 0, 0x10], [0, 4, 0, 0]] {
+        let blob = [&[0x03][..], &size[..]].concat();
+        assert!(
+            matches!(decompress(&blob), Err(Error::Codec { .. })),
+            "{size:?}"
+        );
+    }
+}
+
+#[test]
 fn error_display() {
+    assert!(Error::TooLarge {
+        algorithm: Algorithm::Zstd,
+        limit: 42
+    }
+    .to_string()
+    .contains("42 bytes"));
     assert!(Error::MissingHeader.to_string().contains("empty"));
     assert!(Error::UnknownTag(0xAB).to_string().contains("0xab"));
     assert!(Error::AlgorithmDisabled(Algorithm::Lz4)

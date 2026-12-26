@@ -13,7 +13,13 @@ Algorithm-agnostic compression for SQLite BLOB data. The core is a small
   algorithms.
 - `Level` (`Fastest`, `Default`, `Best`, `Custom(i32)`) configures brotli and zstd;
   each clamps it to its own range. lz4 has no levels.
-- `Error`: `MissingHeader`, `UnknownTag`, `AlgorithmDisabled`, `TagMismatch`, `Codec`.
+- Decompression is always limited, because a small blob can expand to a huge one.
+  `decompress` returns at most `DEFAULT_LIMIT` bytes (1,000,000,000, SQLite's default
+  limit for one value). `decompress_with_limit(&blob, limit)`, on `Compressor` and as a
+  free function, takes a limit of your own: a smaller one for untrusted blobs, a larger
+  one for larger data. Longer output is `Error::TooLarge`.
+- `Error`: `MissingHeader`, `UnknownTag`, `AlgorithmDisabled`, `TagMismatch`, `TooLarge`,
+  `Codec`.
 
 ```rust,ignore
 use sqlitex_compress::{zstd::Zstd, Compressor, Level};
@@ -48,6 +54,8 @@ corrupt input, missing header, unknown tag and tag mismatch.
 
 ## Limitations
 
+- `compress` has no limit: data over 1,000,000,000 bytes is compressed, but reading it back
+  needs `decompress_with_limit`.
 - Whole-blob, in-memory compression; no streaming, no zstd dictionaries yet.
 - Not a loadable SQLite extension: no SQL functions are registered yet; call it
   from Rust before writing and after reading a BLOB.

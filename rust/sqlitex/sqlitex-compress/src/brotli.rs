@@ -1,8 +1,8 @@
 //! brotli (feature `brotli`, crate `brotli`).
 
-use std::io::{Read, Write};
+use std::io::Write;
 
-use crate::{codec_err, expect_header, tagged, Algorithm, Compressor, Error, Level};
+use crate::{codec_err, expect_header, read_limited, tagged, Algorithm, Compressor, Error, Level};
 
 /// brotli compressor. Quality: fastest 0, default 6, best 11, custom clamped to 0..=11.
 #[derive(Debug, Clone, Copy, Default)]
@@ -38,12 +38,9 @@ impl Compressor for Brotli {
         Ok(tagged(Algorithm::Brotli, out))
     }
 
-    fn decompress(&self, data: &[u8]) -> Result<Vec<u8>, Error> {
+    fn decompress_with_limit(&self, data: &[u8], limit: usize) -> Result<Vec<u8>, Error> {
         let payload = expect_header(data, Algorithm::Brotli)?;
-        let mut out = Vec::new();
-        ::brotli::Decompressor::new(payload, 4096)
-            .read_to_end(&mut out)
-            .map_err(|e| codec_err(Algorithm::Brotli, e))?;
-        Ok(out)
+        let reader = ::brotli::Decompressor::new(payload, 4096);
+        read_limited(Algorithm::Brotli, reader, limit)
     }
 }

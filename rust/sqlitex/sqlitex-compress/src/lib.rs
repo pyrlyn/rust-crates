@@ -8,10 +8,16 @@
 //! Every compressed blob starts with a one-byte [`Algorithm`] tag, so
 //! [`decompress`] can pick the right algorithm without extra metadata.
 //!
+//! A small blob can expand to a huge one, so decompression is always limited:
+//! to [`DEFAULT_LIMIT`], or to the size passed to [`decompress_with_limit`].
+//! Give a smaller limit when the blob comes from an untrusted source.
+//!
 //! Tests for all feature combinations and the criterion and SQLite benchmarks are
 //! described in the crate README (`## Testing`, `## Benchmarks`).
 
 use std::fmt;
+#[cfg(any(feature = "brotli", feature = "zstd"))]
+use std::io::Read;
 
 #[cfg(feature = "brotli")]
 pub mod brotli;
@@ -19,6 +25,11 @@ pub mod brotli;
 pub mod lz4;
 #[cfg(feature = "zstd")]
 pub mod zstd;
+
+/// Most bytes [`decompress`] and [`Compressor::decompress`] return: SQLite's
+/// default limit for one value (`SQLITE_MAX_LENGTH`, 1,000,000,000 bytes).
+/// Read larger data with [`decompress_with_limit`].
+pub const DEFAULT_LIMIT: usize = 1_000_000_000;
 
 /// Compression level hint. Each algorithm clamps it to its own range.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -79,6 +90,13 @@ pub enum Error {
         /// Tag found in the data.
         found: Algorithm,
     },
+    /// The decompressed data is longer than the limit.
+    TooLarge {
+        /// Algorithm of the blob.
+        algorithm: Algorithm,
+        /// The limit in bytes.
+        limit: usize,
+    },
     /// The algorithm failed (corrupt input, I/O inside the codec).
     Codec {
         /// Algorithm that failed.
@@ -99,6 +117,9 @@ impl fmt::Display for Error {
             Error::TagMismatch { expected, found } => {
                 write!(f, "expected {expected:?} data, found {found:?}")
             }
+            Error::TooLarge { algorithm, limit } => {
+                write!(f, "{algorithm:?}: decompressed data exceeds {limit} bytes")
+            }
             Error::Codec { algorithm, message } => write!(f, "{algorithm:?}: {message}"),
         }
     }
@@ -115,8 +136,15 @@ pub trait Compressor {
     fn algorithm(&self) -> Algorithm;
     /// Compress `data`, returning a tagged blob.
     fn compress(&self, data: &[u8]) -> Result<Vec<u8>, Error>;
-    /// Decompress a tagged blob produced by [`Compressor::compress`].
-    fn decompress(&self, data: &[u8]) -> Result<Vec<u8>, Error>;
+    /// Decompress a tagged blob produced by [`Compressor::compress`], up to
+    /// [`DEFAULT_LIMIT`] bytes.
+    fn decompress(&self, data: &[u8]) -> Result<Vec<u8>, Error> {
+        self.decompress_with_limit(data, DEFAULT_LIMIT)
+    }
+    /// Decompress a tagged blob to at most `limit` bytes. Longer output is
+    /// [`Error::TooLarge`], and no more than about `limit` bytes of it are
+    /// held in memory.
+    fn decompress_with_limit(&self, data: &[u8], limit: usize) -> Result<Vec<u8>, Error>;
 }
 
 /// Split a tagged blob into its algorithm and payload.
@@ -147,16 +175,47 @@ fn codec_err(algorithm: Algorithm, e: impl fmt::Display) -> Error {
     }
 }
 
-/// Decompress any tagged blob with the default compressor for its tag.
+/// Read a codec's output to its end, or fail once it is longer than `limit`.
+#[cfg(any(feature = "brotli", feature = "zstd"))]
+pub(crate) fn read_limited(
+    algorithm: Algorithm,
+    reader: impl Read,
+    limit: usize,
+) -> Result<Vec<u8>, Error> {
+    let mut out = Vec::new();
+    // One byte past the limit tells output of exactly `limit` bytes from more.
+    let most = u64::try_from(limit).unwrap_or(u64::MAX).saturating_add(1);
+    reader
+        .take(most)
+        .read_to_end(&mut out)
+        .map_err(|e| codec_err(algorithm, e))?;
+    if out.len() > limit {
+        return Err(Error::TooLarge { algorithm, limit });
+    }
+    Ok(out)
+}
+
+/// Decompress any tagged blob with the default compressor for its tag, up to
+/// [`DEFAULT_LIMIT`] bytes.
 pub fn decompress(data: &[u8]) -> Result<Vec<u8>, Error> {
+    decompress_with_limit(data, DEFAULT_LIMIT)
+}
+
+/// [`decompress`] with a limit of the caller's: longer output is
+/// [`Error::TooLarge`].
+#[cfg_attr(
+    not(any(feature = "brotli", feature = "zstd", feature = "lz4")),
+    allow(unused_variables)
+)]
+pub fn decompress_with_limit(data: &[u8], limit: usize) -> Result<Vec<u8>, Error> {
     let (algorithm, _) = split_header(data)?;
     match algorithm {
         #[cfg(feature = "brotli")]
-        Algorithm::Brotli => brotli::Brotli::default().decompress(data),
+        Algorithm::Brotli => brotli::Brotli::default().decompress_with_limit(data, limit),
         #[cfg(feature = "zstd")]
-        Algorithm::Zstd => zstd::Zstd::default().decompress(data),
+        Algorithm::Zstd => zstd::Zstd::default().decompress_with_limit(data, limit),
         #[cfg(feature = "lz4")]
-        Algorithm::Lz4 => lz4::Lz4.decompress(data),
+        Algorithm::Lz4 => lz4::Lz4.decompress_with_limit(data, limit),
         #[allow(unreachable_patterns)]
         other => Err(Error::AlgorithmDisabled(other)),
     }

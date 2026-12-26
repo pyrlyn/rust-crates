@@ -9,7 +9,7 @@
 All temp data lives in one tempfile.mkdtemp() dir, removed on exit, error,
 Ctrl-C or SIGTERM.
 
-Usage: python3 bench/run.py [--rows N] [--algs none,brotli,zstd,lz4] [--keep]
+Usage: python3 bench/run.py [--rows N] [--algs none,brotli,zstd,lz4] [--seed N]
 """
 import argparse, json, os, random, shutil, signal, sqlite3, struct, subprocess
 import sys, tempfile, threading, time

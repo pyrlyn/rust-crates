@@ -1,6 +1,6 @@
 //! zstd (feature `zstd`, crate `zstd`).
 
-use crate::{codec_err, expect_header, tagged, Algorithm, Compressor, Error, Level};
+use crate::{codec_err, expect_header, read_limited, tagged, Algorithm, Compressor, Error, Level};
 
 /// zstd compressor. Levels: fastest 1, default 3, best 19, custom clamped to 1..=22.
 #[derive(Debug, Clone, Copy, Default)]
@@ -31,8 +31,10 @@ impl Compressor for Zstd {
         Ok(tagged(Algorithm::Zstd, out))
     }
 
-    fn decompress(&self, data: &[u8]) -> Result<Vec<u8>, Error> {
+    fn decompress_with_limit(&self, data: &[u8], limit: usize) -> Result<Vec<u8>, Error> {
         let payload = expect_header(data, Algorithm::Zstd)?;
-        ::zstd::stream::decode_all(payload).map_err(|e| codec_err(Algorithm::Zstd, e))
+        let reader = ::zstd::stream::read::Decoder::new(payload)
+            .map_err(|e| codec_err(Algorithm::Zstd, e))?;
+        read_limited(Algorithm::Zstd, reader, limit)
     }
 }
