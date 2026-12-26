@@ -123,8 +123,12 @@ env -u RUSTUP_TOOLCHAIN cargo test
   `allowed_logging_crates = ["tracing"]`.
 
 dylint_testing has no bless mode. On a mismatch compiletest prints `Actual stderr saved to ...`;
-check that file and copy it over the `.stderr`. `.github/workflows/lockstep-clippy.yml` runs the
-tests in CI when this directory changes.
+check that file and copy it over the `.stderr`.
+
+CI does not run these tests: the repository's `ci.yml` does not build this directory, and the
+workflow written for it, `.github/workflows/lockstep-clippy.yml`, is disabled in the repository's
+Actions settings. Run them by hand before merging a change here. Once the workflow is enabled
+again, it runs them on Linux for every change to this directory.
 
 ## Limitations
 
@@ -149,4 +153,4 @@ tests in CI when this directory changes.
   named, not at every method call.
 - The crate skips match by crate name: any crate named `lockstep` skips the concurrency lint, any
   crate on the allow list skips the logging lint.
-- CI runs on Linux only.
+- Nothing in CI builds or tests this crate while its workflow is disabled (see Test).
