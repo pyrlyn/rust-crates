@@ -153,9 +153,10 @@ impl Options {
         }
         fill(file)?;
         file.flush()?;
-        // Elsewhere after a successful fill: on Windows this changes the
-        // target itself, which a failed fill must leave alone.
-        #[cfg(not(unix))]
+        // Everywhere after a successful fill. On Unix once more, because
+        // Linux drops setuid and setgid when an unprivileged process writes
+        // to the file; on Windows only here, because it changes the target
+        // itself, which a failed fill must leave alone.
         if self.preserve_permissions {
             keep_permissions(target, tmp)?;
         }
@@ -371,6 +372,21 @@ mod tests {
                 .unwrap();
             assert_eq!(during, 0o600, "mode of the temp file while it is filled");
             assert_eq!(mode(&f), 0o600);
+        }
+
+        #[test]
+        fn setuid_and_setgid_survive_the_write() {
+            // Linux clears both bits when an unprivileged process writes to
+            // the temp file; run as root this passes either way.
+            let dir = tempfile::tempdir().unwrap();
+            let f = dir.path().join("helper");
+            fs::write(&f, "old").unwrap();
+            for bits in [0o4755, 0o2755, 0o6755] {
+                fs::set_permissions(&f, fs::Permissions::from_mode(bits)).unwrap();
+                write(&f, "new").unwrap();
+                let now = fs::metadata(&f).unwrap().permissions().mode() & 0o7777;
+                assert_eq!(now, bits, "{now:o} instead of {bits:o}");
+            }
         }
 
         #[test]

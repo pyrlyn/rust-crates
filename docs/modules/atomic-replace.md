@@ -27,7 +27,7 @@ Replaces a file so that a reader sees either the old bytes or the new ones. The 
 
 ## Behavior and limits
 
-- An existing target's permissions are copied to the temp file; on Windows the target's read-only bit is cleared instead. A symlinked target keeps its link. Every failed step removes the temp file.
+- An existing target's permissions, setuid and setgid included, are copied to the temp file before it is filled and once more after; on Windows the target's read-only bit is cleared instead. A symlinked target keeps its link. Every failed step removes the temp file.
 - The crate has no runtime dependencies.
 
 ## Dependencies
