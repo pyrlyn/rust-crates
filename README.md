@@ -66,8 +66,12 @@ Any workspace crate without `publish = false` can be released, one crate per
 run, each with its own version, `rust/<crate>/CHANGELOG.md` and
 `<crate>-v<version>` tag.
 
-- Pushing to `main` runs CI (commits lint on PRs, fmt, clippy, unit tests, and
-  publish dry-runs for the release-ready crates).
+- Pushing to `main` runs CI: the linters (commits lint on PRs, fmt, clippy), then
+  unit tests and publish dry-runs of the release-ready crates on Linux, then
+  macOS and Windows. A failed job stops the rest.
+- A pull request runs CI once, when it is opened or marked ready for review;
+  later pushes start nothing. Comment `/ci` or `run ci` on it to run CI for the
+  last commit.
 - A release is `gh workflow run bump.yml -f package=<crate>` (Actions → Bump and
   release), the only way to a release and the only thing that creates a
   `<crate>-v<version>` tag. First it checks that the crate is a workspace
