@@ -63,3 +63,14 @@ Releases are described in the README: `release-plz` updates versions, and only
 file, identical-byte skip, and the suffix used when the timestamp collides).
 The other four crates use a `tests/` directory. Do not add a second harness
 for `file-backup` while those inline tests are still the suite.
+
+## CI workflows
+
+`.github/workflows/*.yml` are generated from the CUE package in `ci/cue`, which takes the shared
+rules from [pyrlyn/ci](https://github.com/pyrlyn/ci). Edit the CUE, never the YAML:
+
+```bash
+bash ci/cue/gen.sh         # write the workflows
+bash ci/cue/gen.sh check   # fail when they differ
+bash ci/cue/gen.sh update  # take the newest pyrlyn/ci, then write them
+```
