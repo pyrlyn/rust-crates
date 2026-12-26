@@ -159,8 +159,19 @@ impl Options {
     where
         F: FnOnce(&mut File) -> io::Result<()>,
     {
+        // On Unix before the first byte: the new content of a 0600 file must
+        // not sit in a temp file with the default mode while it is written.
+        // The open handle keeps writing even when the mode is read-only.
+        #[cfg(unix)]
+        if self.preserve_permissions {
+            keep_permissions(target, tmp)?;
+        }
         fill(file)?;
         file.flush()?;
+        // Everywhere after a successful fill. On Unix once more, because
+        // Linux drops setuid and setgid when an unprivileged process writes
+        // to the file; on Windows only here, because it changes the target
+        // itself, which a failed fill must leave alone.
         if self.preserve_permissions {
             keep_permissions(target, tmp)?;
         }
@@ -376,6 +387,38 @@ mod tests {
             fs::set_permissions(&f, fs::Permissions::from_mode(0o600)).unwrap();
             atomic(&f, "new").unwrap();
             assert_eq!(mode(&f), 0o600);
+        }
+
+        #[test]
+        fn the_old_mode_is_set_before_the_new_bytes_are_written() {
+            let dir = tempfile::tempdir().unwrap();
+            let f = dir.path().join("secret");
+            fs::write(&f, "old").unwrap();
+            fs::set_permissions(&f, fs::Permissions::from_mode(0o600)).unwrap();
+            let mut during = 0;
+            Options::new()
+                .write_with(&f, |file| {
+                    during = file.metadata()?.permissions().mode() & 0o777;
+                    file.write_all(b"new")
+                })
+                .unwrap();
+            assert_eq!(during, 0o600, "mode of the temp file while it is filled");
+            assert_eq!(mode(&f), 0o600);
+        }
+
+        #[test]
+        fn setuid_and_setgid_survive_the_write() {
+            // Linux clears both bits when an unprivileged process writes to
+            // the temp file; run as root this passes either way.
+            let dir = tempfile::tempdir().unwrap();
+            let f = dir.path().join("helper");
+            fs::write(&f, "old").unwrap();
+            for bits in [0o4755, 0o2755, 0o6755] {
+                fs::set_permissions(&f, fs::Permissions::from_mode(bits)).unwrap();
+                atomic(&f, "new").unwrap();
+                let now = fs::metadata(&f).unwrap().permissions().mode() & 0o7777;
+                assert_eq!(now, bits, "{now:o} instead of {bits:o}");
+            }
         }
 
         #[test]

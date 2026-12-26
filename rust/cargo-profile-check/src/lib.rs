@@ -296,6 +296,10 @@ pub fn check_profiles(
             explicit.map(|p| &p.all_packages),
         );
     }
+    // The documented order is section, then key. Template order alone breaks it: a key only
+    // the manifest sets comes after the template's keys, and `profile.dev-x` sorts before
+    // `profile.dev.package."*"`. The sort is stable, so `REMOVE` still precedes its `ADD`.
+    out.sort_by(|a, b| (&a.section, &a.key).cmp(&(&b.section, &b.key)));
     Ok(out)
 }
 
@@ -625,6 +629,28 @@ mod tests {
                 "REMOVE x/Cargo.toml profile.dev debug = 2",
                 "ADD x/Cargo.toml profile.dev debug = \"line-tables-only\"",
                 "REMOVE x/Cargo.toml profile.dev panic = \"abort\"",
+            ]
+        );
+    }
+
+    #[test]
+    fn diff_lines_are_ordered_by_section_then_key() {
+        let t = p(concat!(
+            "[profile.dev]\ndebug = \"line-tables-only\"\n",
+            "[profile.dev.package.\"*\"]\nopt-level = 1\n",
+            "[profile.dev-fast]\ninherits = \"dev\"\n",
+        ));
+        let a = p("[profile.dev]\ncodegen-backend = \"cranelift\"\ndebug = 2\n");
+        let d = check_profiles(Path::new("x/Cargo.toml"), &t, &a).unwrap();
+        let lines: Vec<_> = d.iter().map(ToString::to_string).collect();
+        assert_eq!(
+            lines,
+            [
+                "REMOVE x/Cargo.toml profile.dev codegen-backend = \"cranelift\"",
+                "REMOVE x/Cargo.toml profile.dev debug = 2",
+                "ADD x/Cargo.toml profile.dev debug = \"line-tables-only\"",
+                "ADD x/Cargo.toml profile.dev-fast inherits = \"dev\"",
+                "ADD x/Cargo.toml profile.dev.package.\"*\" opt-level = 1",
             ]
         );
     }

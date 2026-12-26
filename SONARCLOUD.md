@@ -1,4 +1,16 @@
+---
+title: SonarCloud setup
+tags:
+  - rust-crates
+  - guide
+---
+
 # SonarCloud OSS setup (crates)
+
+> [!warning]
+> `.github/workflows/sonarcloud.yml` no longer exists, and no other workflow in this repository
+> runs the scan or uploads coverage. The SonarCloud check on a pull request comes from the
+> SonarCloud GitHub App. Read the steps below that describe the workflow file as history.
 
 Maintainer guide for the SonarCloud workflow in `.github/workflows/sonarcloud.yml` and the scanner
 configuration in `sonar-project.properties`.

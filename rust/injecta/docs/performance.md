@@ -1,3 +1,10 @@
+---
+title: injecta performance
+tags:
+  - rust-crates
+  - reference
+---
+
 # Performance
 
 What injecta costs at run time, what was optimized, the full criterion results and the ideas that are left. Every number here was measured; none is estimated.
