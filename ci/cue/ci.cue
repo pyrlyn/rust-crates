@@ -1,6 +1,6 @@
-// GitHub Actions CI of rust-crates. .github/workflows/ci.yml and ci-command.yml are generated from
-// this package with `mise run ci:gen`; `mise run ci:check` fails when they differ from the committed
-// files. Edit this file, never the YAML.
+// GitHub Actions CI of rust-crates. .github/workflows/*.yml are generated from this package with
+// `mise run ci:gen`; `mise run ci:check` fails when they differ from the committed files. Edit the
+// CUE, never the YAML. The rules every repository shares come from github.com/pyrlyn/ci/pipeline.
 //
 // Order: the linters and other checks, then the Linux tests, then macOS and Windows. A failed job
 // stops the rest. A pull request starts CI once, when it is opened or marked ready for review;
@@ -9,43 +9,15 @@
 // its result to the commit, the required checks included.
 //
 // One workflow carries every check the protect-main ruleset requires (`commits`, `rust / plan`,
-// `rust / fmt`, `rust / <target>` and `pipeline / gate`), so the ruleset keeps its names. The
-// release workflows (bump, release, publish-crates) are hand-written and not generated here.
+// `rust / fmt`, `rust / <target>` and `pipeline / gate`), so the ruleset keeps its names.
 package ci
 
 import (
-	"cue.dev/x/githubactions"
+	"github.com/pyrlyn/ci/pipeline"
 	shared "github.com/pyrlyn/ci/steps"
 )
 
-// Action pins that the shared github.com/pyrlyn/ci module (package steps) does not carry yet.
-// The same versions pyrlyn-archive/ci-old ran here before.
-_pins: {
-	rustCache:     {repo: "Swatinem/rust-cache", sha: "6323deb102c322ba6fcbdcafc7e3dddab59af2b6", tag: "v2.9.2"}
-	codeqlInit:    {repo: "github/codeql-action/init", sha: "24c54180a607b1449ed407dd24f251e4e9147c8d", tag: "v4.38.3"}
-	codeqlAnalyze: {repo: "github/codeql-action/analyze", sha: "24c54180a607b1449ed407dd24f251e4e9147c8d", tag: "v4.38.3"}
-	uploadSarif:   {repo: "github/codeql-action/upload-sarif", sha: "24c54180a607b1449ed407dd24f251e4e9147c8d", tag: "v4.38.3"}
-}
-_uses: {for k, p in _pins {(k): "\(p.repo)@\(p.sha)"}}
-
 _semgrepImage: "semgrep/semgrep@sha256:acaac22ffc7b7cc5926de0751b223bce0b2491c33d18422fa72f632c78d81198"
-
-// Shared workflows and the stop action of pyrlyn/ci, at one commit.
-_ciSha: "6ef9d2e4bb1b1e1bcd3b33fad962d0de7e29d106"
-
-// Draft pull requests skip every job until marked ready (the trigger lists ready_for_review).
-_notDraft: "github.event_name != 'pull_request' || !github.event.pull_request.draft"
-
-// Last step of a job that has others beside it: a failure cancels the whole run. The job needs
-// `actions: write`.
-_stopRun: {
-	if:   "failure()"
-	uses: "pyrlyn/ci/.github/actions/stop-run@\(_ciSha)"
-}
-_stopPermissions: {
-	contents: "read"
-	actions:  "write"
-}
 
 // SKIP_CI_TESTS=true skips only the steps that run tests (a notice says so).
 _testsSkipped: "vars.SKIP_CI_TESTS == 'true' || env.SKIP_CI_TESTS == 'true'"
@@ -71,7 +43,7 @@ _rustSetup: [
 	shared.#MiseInstall & {with: install_args: "rust ${{ runner.os != 'Windows' && 'sccache' || '' }}"},
 	_pinnedRust,
 	{
-		uses: _uses.rustCache
+		uses: shared.#Actions.rustCache.ref
 		with: {
 			key:       "${{ env.TARGET }}"
 			"save-if": "${{ github.ref == 'refs/heads/main' }}"
@@ -253,19 +225,16 @@ _rustTarget: {
 	...
 }
 
-workflows: ci: githubactions.#Workflow & {
+workflows: ci: {
 	name: "ci"
 	on: {
 		push: branches:      ["main"]
-		pull_request: types: ["opened", "reopened", "ready_for_review"]
+		pull_request: types: pipeline.#PullRequestTypes
 		schedule:          [{cron: "17 4 * * 1"}]
 		workflow_dispatch: {}
 	}
 	// A pull request and the manual runs of its branch share a group. Runs of main wait in a queue.
-	concurrency: {
-		group:                "ci-${{ github.event.pull_request.head.label || format('{0}:{1}', github.repository_owner, github.ref_name) }}"
-		"cancel-in-progress": "${{ github.ref != 'refs/heads/main' }}"
-	}
+	concurrency: pipeline.#Concurrency & {"cancel-in-progress": "${{ github.ref != 'refs/heads/main' }}"}
 	env: {
 		CARGO_TERM_COLOR: "always"
 		// mise installs only what each job names; nothing else from mise.toml on demand.
@@ -282,7 +251,7 @@ workflows: ci: githubactions.#Workflow & {
 			if:                "github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && !github.event.pull_request.draft)"
 			"runs-on":         "ubuntu-latest"
 			"timeout-minutes": 10
-			permissions:       _stopPermissions
+			permissions:       pipeline.#StopPermissions
 			steps: [
 				shared.#Checkout & {with: {"fetch-depth": 0, "persist-credentials": false}},
 				{
@@ -313,7 +282,7 @@ workflows: ci: githubactions.#Workflow & {
 						exit $bad
 						"""
 				},
-				_stopRun,
+				pipeline.#StopRun,
 			]
 		}
 
@@ -321,10 +290,10 @@ workflows: ci: githubactions.#Workflow & {
 		// rust-toolchain.toml.
 		plan: {
 			name:              "rust / plan"
-			if:                _notDraft
+			if:                pipeline.#NotDraft
 			"runs-on":         "ubuntu-latest"
 			"timeout-minutes": 5
-			permissions:       _stopPermissions
+			permissions:       pipeline.#StopPermissions
 			outputs: rust: "${{ steps.pin.outputs.rust }}"
 			steps: [
 				shared.#Checkout & {with: "persist-credentials": false},
@@ -347,7 +316,7 @@ workflows: ci: githubactions.#Workflow & {
 						PY
 						"""
 				},
-				_stopRun,
+				pipeline.#StopRun,
 			]
 		}
 
@@ -356,13 +325,13 @@ workflows: ci: githubactions.#Workflow & {
 			needs:             ["plan"]
 			"runs-on":         "ubuntu-latest"
 			"timeout-minutes": 15
-			permissions:       _stopPermissions
+			permissions:       pipeline.#StopPermissions
 			steps: [
 				shared.#Checkout & {with: "persist-credentials": false},
 				shared.#MiseInstall & {with: install_args: "rust"},
 				_pinnedRust,
 				{run: "cargo fmt --all --check"},
-				_stopRun,
+				pipeline.#StopRun,
 			]
 		}
 
@@ -373,14 +342,14 @@ workflows: ci: githubactions.#Workflow & {
 			needs:             ["plan"]
 			"runs-on":         "ubuntu-latest"
 			"timeout-minutes": 60
-			permissions:       _stopPermissions
+			permissions:       pipeline.#StopPermissions
 			env: TARGET: "x86_64-unknown-linux-gnu"
 			defaults: run: shell: "bash"
 			steps: [
 				for step in _rustSetup {step},
 				{name: "clippy", run: _clippy},
 				_sccacheStats,
-				_stopRun,
+				pipeline.#StopRun,
 			]
 		}
 
@@ -388,7 +357,7 @@ workflows: ci: githubactions.#Workflow & {
 		// job there.
 		rust: _rustTarget & {
 			needs: _linters
-			if:    "!failure() && !cancelled() && (\(_notDraft))"
+			if:    "!failure() && !cancelled() && (\(pipeline.#NotDraft))"
 			strategy: {
 				"fail-fast": true
 				matrix: include: [
@@ -415,42 +384,29 @@ workflows: ci: githubactions.#Workflow & {
 		// baseline. install_args keeps it to the lint tools mise.toml pins.
 		jactionlint: {
 			name:              "jactionlint"
-			if:                _notDraft
+			if:                pipeline.#NotDraft
 			"runs-on":         "ubuntu-latest"
 			"timeout-minutes": 10
-			permissions:       _stopPermissions
+			permissions:       pipeline.#StopPermissions
 			steps: [
 				shared.#Checkout & {with: "persist-credentials": false},
 				shared.#MiseInstall & {with: install_args: "github:jdx/jactionlint shellcheck"},
 				{run: "jactionlint --color"},
 				{name: "Release helper tests", run: "python3 .github/scripts/test_release.py"},
-				_stopRun,
+				pipeline.#StopRun,
 			]
 		}
 
 		// The generated YAML must match ci/cue.
-		cue: {
-			name:              "cue"
-			if:                _notDraft
-			"runs-on":         "ubuntu-latest"
-			"timeout-minutes": 10
-			permissions:       _stopPermissions
-			steps: [
-				shared.#Checkout & {with: "persist-credentials": false},
-				shared.#MiseInstall & {with: install_args: "cue"},
-				{
-					name: "Vet ci/cue and check the generated workflow"
-					env: MISE_TASK_RUN_AUTO_INSTALL: "false"
-					run: "mise run ci:check"
-				},
-				_stopRun,
-			]
+		cue: pipeline.#Generated & {
+			#stopRun: true
+			name:     "cue"
 		}
 
 		// Actions covers the workflows; Rust is extracted from source (build-mode none).
 		codeql: {
 			name:              "codeql / ${{ matrix.language }}"
-			if:                _notDraft
+			if:                pipeline.#NotDraft
 			"runs-on":         "ubuntu-latest"
 			"timeout-minutes": 60
 			permissions: {
@@ -465,21 +421,21 @@ workflows: ci: githubactions.#Workflow & {
 			steps: [
 				shared.#Checkout & {with: "persist-credentials": false},
 				{
-					uses: _uses.codeqlInit
+					uses: shared.#Actions.codeqlInit.ref
 					with: {
 						languages:    "${{ matrix.language }}"
 						"build-mode": "none"
 						queries:      "security-and-quality"
 					}
 				},
-				{uses: _uses.codeqlAnalyze, with: category: "/language:${{ matrix.language }}"},
-				_stopRun,
+				{uses: shared.#Actions.codeqlAnalyze.ref, with: category: "/language:${{ matrix.language }}"},
+				pipeline.#StopRun,
 			]
 		}
 
 		semgrep: {
 			name:              "semgrep"
-			if:                _notDraft
+			if:                pipeline.#NotDraft
 			"runs-on":         "ubuntu-latest"
 			"timeout-minutes": 30
 			permissions: {
@@ -514,14 +470,14 @@ workflows: ci: githubactions.#Workflow & {
 						"""
 				},
 				{
-					uses: _uses.uploadSarif
+					uses: shared.#Actions.codeqlSarif.ref
 					if:   "always() && hashFiles('semgrep.sarif') != ''"
 					with: {
 						sarif_file: "semgrep.sarif"
 						category:   "semgrep"
 					}
 				},
-				_stopRun,
+				pipeline.#StopRun,
 			]
 		}
 
@@ -533,7 +489,7 @@ workflows: ci: githubactions.#Workflow & {
 			"runs-on":         "ubuntu-latest"
 			"timeout-minutes": 5
 			needs:             [for j in _linters {j}, "rust", "rust-desktop"]
-			if:                "always() && (\(_notDraft))"
+			if:                "always() && (\(pipeline.#NotDraft))"
 			steps: [{
 				name: "Required jobs passed"
 				env: {
@@ -555,14 +511,9 @@ workflows: ci: githubactions.#Workflow & {
 			}]
 		}
 
-		"manual-result": {
-			name:  "manual result"
+		"manual-result": pipeline.#ManualResult & {
 			needs: [for j in _linters {j}, "rust", "rust-desktop", "gate"]
-			if:    "always() && github.event_name == 'workflow_dispatch'"
-			permissions: statuses: "write"
-			uses: "pyrlyn/ci/.github/workflows/ci-report.yml@\(_ciSha)"
 			with: {
-				needs: "${{ toJSON(needs) }}"
 				required: """
 					pipeline / gate=gate
 					rust / plan=plan
@@ -575,28 +526,5 @@ workflows: ci: githubactions.#Workflow & {
 					"""
 			}
 		}
-	}
-}
-
-// Comment `/ci`, `run ci` or `запусти ci` on a pull request to run ci.yml for its last commit.
-// Needs write access to the repository. GitHub starts this workflow from the default branch. The
-// shared workflow checks the author's access and never runs code of the pull request.
-workflows: "ci-command": githubactions.#Workflow & {
-	name: "CI command"
-	on: issue_comment: types: ["created"]
-	permissions: {}
-	// One group per comment, so that a later comment never drops the command.
-	concurrency: {
-		group:                "ci-command-${{ github.event.comment.id }}"
-		"cancel-in-progress": true
-	}
-	jobs: command: {
-		permissions: {
-			actions:         "write"
-			contents:        "read"
-			"pull-requests": "write"
-			statuses:        "write"
-		}
-		uses: "pyrlyn/ci/.github/workflows/ci-command.yml@\(_ciSha)"
 	}
 }
