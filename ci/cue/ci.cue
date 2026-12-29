@@ -195,7 +195,7 @@ _sccacheStats: {
 }
 
 // The jobs of the first stage.
-_linters: ["commits", "plan", "fmt", "clippy", "jactionlint", "cue", "codeql", "semgrep"]
+_linters: ["commits", "plan", "fmt", "clippy", "arbitre", "cue", "codeql", "semgrep"]
 
 // clippy, check and tests per target: Linux x86_64 and aarch64, macOS aarch64, Windows x86_64.
 // Intel macOS is not supported. Each target builds and tests on its own runner.
@@ -380,18 +380,18 @@ workflows: ci: {
 			}
 		}
 
-		// The workflow lint the pre-push hook (hk.pkl) runs, with .github/jactionlint.yaml and its
+		// The workflow lint the pre-push hook (hk.pkl) runs, with .github/arbitre.yaml and its
 		// baseline. install_args keeps it to the lint tools mise.toml pins.
 		jactionlint: {
-			name:              "jactionlint"
+			name:              "arbitre"
 			if:                pipeline.#NotDraft
 			"runs-on":         "ubuntu-latest"
 			"timeout-minutes": 10
 			permissions:       pipeline.#StopPermissions
 			steps: [
 				shared.#Checkout & {with: "persist-credentials": false},
-				shared.#MiseInstall & {with: install_args: "github:jdx/jactionlint shellcheck"},
-				{run: "jactionlint --color"},
+				shared.#MiseInstall & {with: install_args: "github:jdx/arbitre shellcheck"},
+				{run: "arbitre --color"},
 				{name: "Release helper tests", run: "python3 .github/scripts/test_release.py"},
 				pipeline.#StopRun,
 			]

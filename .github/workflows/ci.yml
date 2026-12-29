@@ -207,7 +207,7 @@ jobs:
       - plan
       - fmt
       - clippy
-      - jactionlint
+      - arbitre
       - cue
       - codeql
       - semgrep
@@ -551,7 +551,7 @@ jobs:
         if: always() && env.RUSTC_WRAPPER != ''
         run: sccache --show-stats || true
   jactionlint:
-    name: jactionlint
+    name: arbitre
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -565,8 +565,8 @@ jobs:
       - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
           version: "2026.11.14"
-          install_args: github:jdx/jactionlint shellcheck
-      - run: jactionlint --color
+          install_args: github:jdx/arbitre shellcheck
+      - run: arbitre --color
       - name: Release helper tests
         run: python3 .github/scripts/test_release.py
       - if: failure()
@@ -673,7 +673,7 @@ jobs:
       - plan
       - fmt
       - clippy
-      - jactionlint
+      - arbitre
       - cue
       - codeql
       - semgrep
@@ -703,7 +703,7 @@ jobs:
       - plan
       - fmt
       - clippy
-      - jactionlint
+      - arbitre
       - cue
       - codeql
       - semgrep
