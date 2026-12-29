@@ -10,6 +10,7 @@ Cargo workspace of five small Rust crates shared by ketch and rtok:
 | --- | --- |
 | `abi-drift` | Drift tests for generated bindings: regenerate a cbindgen header or csbindgen C# file, diff it against the committed copy, bless to rewrite |
 | `cargo-changed-packages` | Workspace packages a set of changed paths affects, including reverse dependencies |
+| `cargo-profile-check` | Binary: check Cargo.toml profiles against a shared template, ADD/REMOVE lines per difference |
 | `file-backup` | Copy a file to `<name>.bak-<unix-seconds>` beside it before replacing it |
 | `gettext-catalog` | gettext `.po` catalogs for an application's own strings: plural rules, named placeholders, language negotiation and per-message fallback |
 | `git-changed-paths` | Paths a git working tree changed relative to a base ref |
@@ -22,6 +23,8 @@ Cargo workspace of five small Rust crates shared by ketch and rtok:
 | `scoped-check` | Binary that runs only the check commands a change touches |
 | `telemetry-setup` | `tracing` setup with rotating JSON logs, optional OTLP traces and secret redaction, shared by aulo and Mailune |
 | `sqlite-change-feed` | Change feed for a SQLite database shared between processes: `PRAGMA data_version` through Diesel |
+| `sqlitex-graph` | Code-symbol store in SQLite with a native reference/call graph in CSR segments and graph table-valued functions; rlib and loadable extension (cdylib) |
+| `sqlitex-vector` | HNSW vector index persisted in one SQLite file with optional `i8` quantization, extracted from cox `exp/vector-bench`; qdrant-edge comparison in its unpublished `bench-qdrant/` |
 | `wasm-plugin-host` | WebAssembly plugin host (extism) shared by cox and scull: worker per plugin, memory cap, deadlines |
 
 Each member directory has its own `AGENTS.md`. This file is the workspace root.
@@ -60,3 +63,30 @@ Releases are described in the README: `release-plz` updates versions, and only
 file, identical-byte skip, and the suffix used when the timestamp collides).
 The other four crates use a `tests/` directory. Do not add a second harness
 for `file-backup` while those inline tests are still the suite.
+
+## Documentation
+
+Docs and specs are kept in Obsidian format. The repository root is the vault (`.obsidian/`);
+notes live in `docs/` and start from `docs/Home.md`.
+
+- Every note starts with YAML frontmatter: `title` and `tags` (the repository name plus the note
+  type: `moc`, `overview`, `architecture`, `module`, `guide`, `reference`, `spec`, `research` or
+  `adr`).
+- Link notes with wiki-links (`[[Note]]`, `[[Note#Heading]]`, `[[Note|text]]`) and embed with
+  `![[file]]`. Use Markdown links only for URLs and for source files and folders.
+- Every new note is linked from `docs/Home.md` or from a note it links to. No orphan notes and no
+  broken wiki-links.
+- `README.md`, `AGENTS.md`, `CONTRIBUTING.md`, the changelog and the plan files stay plain GitHub
+  Markdown.
+- A change that alters behavior a note describes updates that note in the same pull request.
+
+## CI workflows
+
+`.github/workflows/*.yml` are generated from the CUE package in `ci/cue`, which takes the shared
+rules from [pyrlyn/ci](https://github.com/pyrlyn/ci). Edit the CUE, never the YAML:
+
+```bash
+bash ci/cue/gen.sh         # write the workflows
+bash ci/cue/gen.sh check   # fail when they differ
+bash ci/cue/gen.sh update  # take the newest pyrlyn/ci, then write them
+```

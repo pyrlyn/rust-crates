@@ -570,7 +570,14 @@ impl Parser {
             .iter()
             .map(|l| {
                 if l.len() >= indent {
-                    &l[indent..]
+                    // indent is a byte count; a line indented with multi-byte
+                    // whitespace (NBSP, ideographic space) may not have a char
+                    // boundary there, so stop at the boundary before it.
+                    let mut cut = indent;
+                    while !l.is_char_boundary(cut) {
+                        cut -= 1;
+                    }
+                    &l[cut..]
                 } else {
                     l.trim_start()
                 }
@@ -616,6 +623,16 @@ mod tests {
         assert!(s.keys[0][0].quoted);
         assert_eq!(s.keys[0][1].text, "c");
         assert_eq!(s.keys[1][0].text, "d e");
+    }
+
+    #[test]
+    fn block_string_with_multibyte_indentation_does_not_panic() {
+        // Lines indented with NBSP or an ideographic space: the common indent is a
+        // byte count that can land inside such a character.
+        let m = parse("x: |md\n  Title\n  body\n|\n").unwrap();
+        assert_eq!(m.stmts[0].value.as_ref().unwrap().text, "Title\nbody");
+        let m = parse("x: |md\n　Title\n 　 body\n|\n").unwrap();
+        assert!(m.stmts[0].value.as_ref().unwrap().text.contains("Title"));
     }
 
     #[test]

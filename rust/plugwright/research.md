@@ -1,7 +1,14 @@
+---
+title: plugwright research
+tags:
+  - rust-crates
+  - research
+---
+
 # plugwright — research
 
 Date: 2026-10-14. Versions are taken from the crates.io API; unchecked facts are marked **unverified**.
-Architecture, decisions and the security model: [design.md](design.md). Tasks: [plan.md](plan.md), finished ones in [done.md](done.md).
+Architecture, decisions and the security model: [[rust/plugwright/design|design.md]]. Tasks: [plan.md](plan.md), finished ones in [done.md](done.md).
 
 ## 1. Goal
 

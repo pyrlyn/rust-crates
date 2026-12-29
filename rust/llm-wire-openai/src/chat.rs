@@ -45,6 +45,10 @@ use serde_json::{Value, json};
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
+/// The highest `tool_calls[].index` a stream may name, far above any real
+/// batch of parallel calls.
+const MAX_TOOL_CALLS: u64 = 1024;
+
 /// Translates a `Request` into the JSON body for `POST /v1/chat/completions`.
 /// Errors when history carries a signed thinking block that is not a tool
 /// call's signature (see module header) or an image for a model declared
@@ -332,7 +336,7 @@ impl OpenAiChatStream {
         if let Some(choices) = value.get("choices").and_then(Value::as_array)
             && let Some(choice) = choices.first()
         {
-            self.on_choice(choice, &mut events);
+            self.on_choice(choice, &mut events)?;
         }
         // Usage can ride on any frame (final frame when include_usage is
         // honoured, or inline on servers that ignore stream_options);
@@ -360,7 +364,11 @@ impl OpenAiChatStream {
         Ok(events)
     }
 
-    fn on_choice(&mut self, choice: &Value, events: &mut Vec<ProviderEvent>) {
+    fn on_choice(
+        &mut self,
+        choice: &Value,
+        events: &mut Vec<ProviderEvent>,
+    ) -> Result<(), ProviderError> {
         if let Some(delta) = choice.get("delta") {
             // DeepSeek/Qwen-style local reasoning field; vLLM and OpenRouter
             // surface it too. Absent on plain Ollama — the filter skips it.
@@ -380,7 +388,7 @@ impl OpenAiChatStream {
             }
             if let Some(tool_chunks) = delta.get("tool_calls").and_then(Value::as_array) {
                 for chunk in tool_chunks {
-                    self.on_tool_call_chunk(chunk);
+                    self.on_tool_call_chunk(chunk)?;
                 }
             }
         }
@@ -406,6 +414,7 @@ impl OpenAiChatStream {
                 }),
             }
         }
+        Ok(())
     }
 
     /// One `delta.tool_calls[i]` chunk: index-keyed accumulation (module
@@ -413,13 +422,24 @@ impl OpenAiChatStream {
     /// later chunks append to `arguments`. Nothing is emitted here: an input
     /// delta names no call, so a chunk interleaved from another index would
     /// land in the wrong one — [`Self::flush`] emits each call whole.
-    fn on_tool_call_chunk(&mut self, chunk: &Value) {
+    ///
+    /// # Errors
+    ///
+    /// [`ProviderError::Parse`] for an `index` past [`MAX_TOOL_CALLS`]: the
+    /// batch is filled up to the index, so a hostile one would otherwise
+    /// allocate until the process dies.
+    fn on_tool_call_chunk(&mut self, chunk: &Value) -> Result<(), ProviderError> {
         let wire_id = chunk
             .get("id")
             .and_then(Value::as_str)
             .filter(|id| !id.is_empty());
         let idx = match chunk.get("index").and_then(Value::as_u64) {
-            Some(idx) => idx as usize,
+            Some(idx) if idx < MAX_TOOL_CALLS => idx as usize,
+            Some(_) => {
+                return Err(ProviderError::Parse {
+                    line: self.frame_no,
+                });
+            }
             // No index: continue the current call unless a new wire id says
             // this chunk opens another one (else parallel calls would merge).
             None => {
@@ -462,6 +482,7 @@ impl OpenAiChatStream {
         {
             call.arguments.push_str(args);
         }
+        Ok(())
     }
 
     /// Emits the batch in wire-index order, each call as `ToolUseStart` →
@@ -906,6 +927,18 @@ mod tests {
         let mut stream = OpenAiChatStream::new();
         let err = stream.feed("{not json").unwrap_err();
         assert!(matches!(err, ProviderError::Parse { line: 1 }));
+    }
+
+    #[test]
+    fn chat_stream_huge_tool_call_index_is_parse_error_not_an_allocation() {
+        let mut stream = OpenAiChatStream::new();
+        let frame = r#"{"choices":[{"delta":{"tool_calls":[{"index":4000000000,"function":{"name":"x"}}]}}]}"#;
+        let err = stream.feed(frame).unwrap_err();
+        assert!(matches!(err, ProviderError::Parse { line: 1 }));
+        let mut stream = OpenAiChatStream::new();
+        let frame =
+            r#"{"choices":[{"delta":{"tool_calls":[{"index":7,"function":{"name":"x"}}]}}]}"#;
+        assert!(stream.feed(frame).expect("small index").is_empty());
     }
 
     #[test]

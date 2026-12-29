@@ -385,3 +385,8 @@ fn max_total_size_large_budget_changes_nothing() {
     assert!(fp(&fx, "app-0000000000000002"));
     assert!(v.join(".fingerprint/app-a1a1a1a1a1a1a1a1").exists());
 }
+
+#[test]
+fn non_ascii_fingerprint_text_is_ignored() {
+    assert!(super::hex_to_u64s("😀😀😀😀").is_empty());
+}

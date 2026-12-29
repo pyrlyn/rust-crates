@@ -143,7 +143,8 @@ fn hash_of(name: &str) -> &str {
 /// Cargo writes a unit's u64 fingerprint as 16 hex chars; accept both byte orders.
 fn hex_to_u64s(text: &str) -> Vec<u64> {
     let t = text.trim();
-    if t.len() != 16 {
+    // ASCII only: a 16-byte non-ASCII string would split a char in the slices below.
+    if t.len() != 16 || !t.is_ascii() {
         return vec![];
     }
     let mut b = [0u8; 8];

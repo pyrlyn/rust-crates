@@ -188,11 +188,19 @@ async fn run_one(
         Err(e) => return failed(format!("spawn failed: {e}")),
     };
     let pid = child.id();
-    if let Some(mut stdin) = child.stdin.take() {
-        // A hook that never reads stdin is fine; a closed pipe is not an error.
-        let _ = stdin.write_all(payload.to_string().as_bytes()).await;
-    }
-    let output = match tokio::time::timeout(limit, child.wait_with_output()).await {
+    let stdin = child.stdin.take();
+    let body = payload.to_string();
+    // The write runs beside the wait and under the same limit: a payload
+    // larger than the pipe buffer blocks until the hook reads it, and a hook
+    // may fill its own stdout first or never read at all.
+    let feed = async move {
+        if let Some(mut stdin) = stdin {
+            // A hook that never reads stdin is fine; a closed pipe is not an error.
+            let _ = stdin.write_all(body.as_bytes()).await;
+        }
+    };
+    let run = async { tokio::join!(feed, child.wait_with_output()).1 };
+    let output = match tokio::time::timeout(limit, run).await {
         Ok(Ok(out)) => out,
         Ok(Err(e)) => return failed(format!("wait failed: {e}")),
         Err(_) => {

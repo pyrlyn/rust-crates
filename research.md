@@ -1,3 +1,10 @@
+---
+title: "Research: keeping the last builds in a Cargo target directory"
+tags:
+  - rust-crates
+  - research
+---
+
 # Research
 
 <a id="buildx"></a>
