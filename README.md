@@ -1,6 +1,6 @@
 # crates
 
-[![ci](https://github.com/pyrlyn/crates/actions/workflows/ci.yml/badge.svg)](https://github.com/pyrlyn/crates/actions/workflows/ci.yml) [![Quality Gate Status](https://sonarcloud.io/api/project_badges/measure?project=listepo_crates-packages&metric=alert_status)](https://sonarcloud.io/summary/new_code?id=listepo_crates-packages) [![Coverage](https://sonarcloud.io/api/project_badges/measure?project=listepo_crates-packages&metric=coverage)](https://sonarcloud.io/component_measures?id=listepo_crates-packages&metric=coverage) [![Tests](https://img.shields.io/sonar/tests/listepo_crates-packages?server=https%3A%2F%2Fsonarcloud.io&compact_message)](https://sonarcloud.io/component_measures?id=listepo_crates-packages&metric=tests)
+[![ci](https://github.com/pyrlyn/crates/actions/workflows/ci.yml/badge.svg)](https://github.com/pyrlyn/crates/actions/workflows/ci.yml) [![Quality Gate Status](https://sonarcloud.io/api/project_badges/measure?project=pyrlyn_crates&metric=alert_status)](https://sonarcloud.io/summary/new_code?id=pyrlyn_crates) [![Coverage](https://sonarcloud.io/api/project_badges/measure?project=pyrlyn_crates&metric=coverage)](https://sonarcloud.io/component_measures?id=pyrlyn_crates&metric=coverage) [![Tests](https://img.shields.io/sonar/tests/pyrlyn_crates?server=https%3A%2F%2Fsonarcloud.io&compact_message)](https://sonarcloud.io/component_measures?id=pyrlyn_crates&metric=tests)
 
 Small, focused Rust crates shared by the creator's projects (`ketch`, `rtok`, `scull` and others).
 
