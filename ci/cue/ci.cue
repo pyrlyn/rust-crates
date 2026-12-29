@@ -380,7 +380,7 @@ workflows: ci: {
 			}
 		}
 
-		// The workflow lint the pre-push hook (hk.pkl) runs, with .github/jactionlint.yaml and its
+		// The workflow lint the pre-push hook (hk.pkl) runs, with .github/arbitre.yaml and its
 		// baseline. install_args keeps it to the lint tools mise.toml pins.
 		jactionlint: {
 			name:              "jactionlint"
@@ -390,8 +390,8 @@ workflows: ci: {
 			permissions:       pipeline.#StopPermissions
 			steps: [
 				shared.#Checkout & {with: "persist-credentials": false},
-				shared.#MiseInstall & {with: install_args: "github:jdx/jactionlint shellcheck"},
-				{run: "jactionlint --color"},
+				shared.#MiseInstall & {with: install_args: "github:jdx/arbitre shellcheck"},
+				{run: "arbitre --color"},
 				{name: "Release helper tests", run: "python3 .github/scripts/test_release.py"},
 				pipeline.#StopRun,
 			]
