@@ -207,7 +207,7 @@ jobs:
       - plan
       - fmt
       - clippy
-      - arbitre
+      - jactionlint
       - cue
       - codeql
       - semgrep
@@ -551,7 +551,7 @@ jobs:
         if: always() && env.RUSTC_WRAPPER != ''
         run: sccache --show-stats || true
   jactionlint:
-    name: arbitre
+    name: jactionlint
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -673,7 +673,7 @@ jobs:
       - plan
       - fmt
       - clippy
-      - arbitre
+      - jactionlint
       - cue
       - codeql
       - semgrep
@@ -703,7 +703,7 @@ jobs:
       - plan
       - fmt
       - clippy
-      - arbitre
+      - jactionlint
       - cue
       - codeql
       - semgrep

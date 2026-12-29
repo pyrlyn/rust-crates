@@ -12,7 +12,7 @@ Workspace pin: `rust-toolchain.toml` channel `1.99.0` (profile `minimal`, compon
 | just | mise | Test recipes in the member crates | https://github.com/casey/just |
 | ketch | see its README | Installs swarfr for member justfiles | https://github.com/pyrlyn/ketch |
 | swarfr | ketch | Lossless cleanup of `target/` after tests | https://github.com/listepo/swarfr |
-| arbitre | mise (`mise.toml` pins `github:jdx/arbitre` 2.0.2) | Lints the workflows (CI, the pre-push hook and `mise x -- arbitre`) | https://github.com/jdx/arbitre |
+| arbitre | mise (`mise.toml` pins `github:jdx/arbitre` 3.2.0) | Lints the workflows (CI, the pre-push hook and `mise x -- arbitre`) | https://github.com/jdx/arbitre |
 | hk | mise (`mise.toml` pins 2.5.0) | Runs arbitre as a pre-push hook (`hk.pkl`) | https://github.com/jdx/hk |
 | shellcheck | mise (`mise.toml` pins 0.11.0) | Checks `run:` scripts inside arbitre | https://github.com/koalaman/shellcheck |
 | cue | mise (`mise.toml` pins 0.18.0) | Generates `.github/workflows/*.yml` from `ci/cue` with the shared pyrlyn/ci module (`mise run ci:gen`) | https://github.com/cue-lang/cue |
