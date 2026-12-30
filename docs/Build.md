@@ -19,9 +19,9 @@ tags:
 | mold (Linux) | Optional linker; `mise.toml` sets the Linux target rustflags only where it is installed. |
 | cargo-workspaces | `cargo ws` for selective publishing. |
 | cue | Generates `ci.yml` and `ci-command.yml` from [`ci/cue`](../ci/cue). |
-| jactionlint | Lints workflows, composite actions and `dependabot.yml`. |
-| hk | Runs jactionlint as a pre-push hook ([`hk.pkl`](../hk.pkl)). |
-| shellcheck | Used by jactionlint for `run:` scripts. |
+| arbitre | Lints workflows, composite actions and `dependabot.yml`. |
+| hk | Runs arbitre as a pre-push hook ([`hk.pkl`](../hk.pkl)). |
+| shellcheck | Used by arbitre for `run:` scripts. |
 
 `rust-src` is installed so that rustc quotes the standard library's source in diagnostics and
 trybuild's expected stderr is the same on every machine.
@@ -59,8 +59,8 @@ cargo test -p file-backup --locked
 Workflow lint and the pre-push hook:
 
 ```bash
-mise x -- jactionlint                  # lint workflows, composite actions, dependabot.yml
-mise x -- jactionlint --baseline-write # refresh the baseline after fixing findings
+mise x -- arbitre                  # lint workflows, composite actions, dependabot.yml
+mise x -- arbitre --baseline-write # refresh the baseline after fixing findings
 mise x -- hk install --mise            # install the pre-push hook once per clone
 ```
 
@@ -120,7 +120,7 @@ are written by hand.
 The jobs of `ci.yml`, in the order they start (a failed job stops the rest):
 
 1. Checks: `commits` (every commit subject of a pull request must be a conventional commit),
-   `rust / plan` (the two Rust pins agree), `rust / fmt`, `rust / clippy`, `jactionlint` (also
+   `rust / plan` (the two Rust pins agree), `rust / fmt`, `rust / clippy`, `arbitre` (also
    runs `python3 .github/scripts/test_release.py`), `cue` (`mise run ci:check`), `codeql`
    (`actions` and `rust`) and `semgrep`.
 2. The `rust` job: check and tests on Linux x86_64 and aarch64, with the feature-specific checks

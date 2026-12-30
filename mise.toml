@@ -6,10 +6,10 @@ sccache = { version = "0.18.0", os = ["linux", "macos"] } # compiler cache; mise
 # std's source in diagnostics, so trybuild's expected stderr is the same on every machine.
 rust = { version = "1.99.1", profile = "minimal", components = "rustfmt,clippy,rust-src" }
 "cargo:cargo-workspaces" = "0.4.2"
-"github:jdx/jactionlint" = "2.0.2" # the pre-push hook and `mise x -- jactionlint`; the local mise registry lacks the short name
-hk = "2.5.0" # runs jactionlint as a pre-push hook (hk.pkl); `mise x -- hk install --mise`
-shellcheck = "0.11.0" # used by jactionlint for run: scripts; the global mise shim has no version without a pin
-cue = "0.18.0" # generates .github/workflows/*.yml from ci/cue (`mise run ci:gen`)
+"github:jdx/arbitre" = "3.2.0" # the pre-push hook and `mise x -- arbitre`; the local mise registry lacks the short name
+hk = "2.5.0" # runs arbitre as a pre-push hook (hk.pkl); `mise x -- hk install --mise`
+shellcheck = "0.11.0" # used by arbitre for run: scripts; the global mise shim has no version without a pin
+cue = "0.18.1" # generates .github/workflows/*.yml from ci/cue (`mise run ci:gen`)
 
 [env]
 # mold as the Linux linker only where mise has installed it (clang is the driver, mold is not one):
