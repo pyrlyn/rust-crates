@@ -15,4 +15,5 @@ Includes commits since `git merge-base HEAD <base>`, staged and unstaged edits,
 untracked files that are not ignored, deleted files and both sides of a rename.
 Paths are relative to the repository top level even when the given directory is a
 subdirectory. Requires the `git` CLI on `PATH`. In a shallow clone with no common history
-the error is `ShallowNoMergeBase`, which tells the user to fetch more history.
+the error is `ShallowNoMergeBase`, which tells the user to fetch more history. A path
+that is missing or not a directory is `Directory`, not `NotARepository`.

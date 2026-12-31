@@ -7,11 +7,6 @@ Cargo workspace of five small published crates shared by ketch and rtok — git-
 | # | Status | Priority | Complexity | Readiness | Agent |
 | --- | --- | --- | --- | --- | --- |
 | T36 | in progress | P1 | 2 | 0% | OpenAI / GPT-6 |
-| T5 | todo | P3 | 1 | 0% | |
-| T6 | todo | P2 | 2 | 0% | |
-| T7 | todo | P3 | 2 | 0% | |
-| T8 | todo | P3 | 1 | 0% | |
-| T9 | todo | P3 | 2 | 0% | |
 | T10 | todo | P2 | 1 | 0% | |
 | T13 | in progress | P1 | 2 | 90% | Claude / opus-5.5 |
 | T20.2 | done | P1 | 3 | 100% | |
@@ -37,26 +32,6 @@ Cargo workspace of five small published crates shared by ketch and rtok — git-
 | T54 | todo | P2 | 3 | 0% | |
 
 Audit note (2026-10-07): verified defenses — git argument injection refused, POSIX shell quoting correct, path traversal blocked, fail-safe direction is always "everything changed". The tasks below are what remains.
-
-### T5. Error-quality fixes: canonicalize and NotARepository
-
-`rust/cargo-changed-packages/src/lib.rs:103` compares two `canonicalize().ok()` results — double failure passes as equality; bail when either errors. `rust/git-changed-paths/src/lib.rs:78-86` reports "not a git repository" for a nonexistent directory; distinguish the two cases.
-
-### T6. Deduplicate git-toplevel discovery
-
-Repo-top discovery exists privately in `rust/git-changed-paths/src/lib.rs:78-86` and again in `rust/scoped-check/src/main.rs:94-103` (losing `GIT_OPTIONAL_LOCKS=0` and the error mapping); the same pattern is copy-pasted in cox (`crates/cox-tools/src/git.rs:518`) and swarfr (`src/session.rs:520`). Done means: `git_changed_paths::toplevel(dir)` is public and all four call sites use it (coordinate the cox/swarfr swap with those projects).
-
-### T7. Extract the shared test fixtures
-
-The "a depends on b, c unrelated" workspace fixture is built twice (`rust/cargo-changed-packages/tests/affected.rs:13-34`, `rust/scoped-check/tests/cli.rs:55-92`) and the `git()` helper twice (`rust/git-changed-paths/tests/changed_paths.rs:11-26`, `cli.rs:38-47`). Done means: one dev-only shared test-support crate in this workspace.
-
-### T8. Parse the scoped-check config TOML once
-
-`Config::parse` parses the same TOML text twice with two schemas (`rust/scoped-check/src/config.rs:73-74`). Done means: one struct embedding `GateSpec` parses once, keeping the acknowledged trade-offs in mind.
-
-### T9. Robustness batch: dead gates, dropped paths, `./` stripping
-
-A `[[gate]]` with `run` but no `paths`/`always` is silently unselectable (`rust/path-gates/src/lib.rs:121-131`) — a typo'd glob skips checks; warn or add `plan --lint`. `Selection::unmatched` is never surfaced when `unmatched = "ignore"` (`plan.rs:71-84`). `rust/path-gates/src/lib.rs:199-202` strips only one leading `./` (`././x` stays `./x`, breaking exact patterns like `Cargo.lock`). Done means: all three fixed with tests.
 
 ### T10. Fix crate metadata: license mix and repository URL drift
 

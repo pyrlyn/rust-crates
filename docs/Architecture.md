@@ -36,7 +36,7 @@ The groups are a reading aid; [[Modules]] lists every crate with a one-line purp
 | Group | Crates |
 | --- | --- |
 | Files and paths | [[app-home]], [[atomic-replace]], [[file-backup]], [[fs-kit]], [[change-preview]] |
-| Change-scoped checks | [[git-changed-paths]], [[path-gates]], [[cargo-changed-packages]], [[scoped-check]], [[workspace-graph]] |
+| Change-scoped checks | [[git-changed-paths]], [[path-gates]], [[cargo-changed-packages]], [[scoped-check]], [[workspace-graph]], [[crates-test-support]] |
 | Build and CI tooling | [[target-prune]], [[sccache-r2]], [[abi-drift]], [[cargo-profile-check]] |
 | Terminal output, text and images | [[operation-icons]], [[shell-completions]], [[text-sanitize]], [[gettext-catalog]], [[d2-render]], [[rgba-png]] |
 | Configuration, secrets, telemetry and storage | [[config-schema]], [[keychain-secret]], [[telemetry-setup]], [[sqlite-change-feed]] |
@@ -72,6 +72,8 @@ graph LR
 
 `injecta` depends on `injecta-macros` with an exact version (`=0.1.0`) through its default
 `macros` feature. The edges inside the plugwright family are in [[plugwright#Layering]].
+[[crates-test-support]] is a dev-dependency of the first three change-scoped crates and of nothing
+else.
 
 ### Change-scoped checks
 
