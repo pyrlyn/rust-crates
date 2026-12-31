@@ -113,9 +113,8 @@ the workflows in this repository. See [[injecta-swift]].
 | [`bump.yml`](../.github/workflows/bump.yml) | manual | Starts a release of one crate. |
 | [`release.yml`](../.github/workflows/release.yml) | dispatched by `bump.yml` | Publishes the tagged crate. |
 
-`ci.yml` and `ci-command.yml` are generated: edit [`ci/cue`](../ci/cue) and run
-`mise run ci:gen`. `mise run ci:check` fails when the committed files differ. The other workflows
-are written by hand.
+All of them are generated: edit [`ci/cue`](../ci/cue) and run `mise run ci:gen`. `mise run
+ci:check` fails when the committed files differ.
 
 The jobs of `ci.yml`, in the order they start (a failed job stops the rest):
 
@@ -149,13 +148,14 @@ gh workflow run bump.yml -f package=<crate>
 1. `bump.yml` checks with [`.github/scripts/release-crate.sh`](../.github/scripts/release-crate.sh)
    that the crate is a workspace member, is publishable, and that the workspace crates it
    depends on are already on crates.io.
-2. The shared `pyrlyn/ci` bump workflow runs `release-plz update`
-   ([`release-plz.toml`](../release-plz.toml)), opens a pull request with one
-   `chore: release <crate>-vX.Y.Z` commit, and rebase-merges it once the required checks are
-   green.
+2. [`.github/scripts/bump.sh`](../.github/scripts/bump.sh) runs `release-plz update -p <crate>`
+   ([`release-plz.toml`](../release-plz.toml)) and stops if the version or the changelog of another
+   crate changed. It opens a pull request with one `chore: release <crate>-vX.Y.Z` commit, and
+   rebase-merges it once `ci.yml` is green on it. A crate that depends on the released one gets
+   the new version requirement in the same commit, and no new version.
 3. It tags the commit that landed on `main`, creates a draft GitHub release with the crate's
    changelog section, and dispatches `release.yml` on the tag.
-4. `release.yml` runs the Rust gate again on the tagged commit, runs
+4. `release.yml` runs fmt, clippy and the tests again on the tagged commit (Linux), runs
    `cargo publish -p <crate> --locked`, and publishes the draft.
 
 Inputs of `bump.yml`: `package` (required), `prerelease` (a semver suffix such as `alpha.1`,
@@ -168,10 +168,19 @@ Secrets the release path needs: `CARGO_REGISTRY_TOKEN` and `RELEASE_PLZ_TOKEN`. 
 [`README.md`](../README.md) explains where they come from, the release order of the plugwright
 crates and the crates.io rate limits.
 
-> [!warning]
-> `bump.yml` and the root README both record that the shared bump workflow runs a bare
-> `release-plz update`, which can update other releasable crates in the same commit. They state
-> it must select the one package before it is used to release from this multi-crate workspace.
+A failed run of either workflow opens an issue labelled `release-failure`, or comments on the open
+one about the same crate or tag. Two failures have a known way out:
+
+- `bump.yml` cannot create the tag (HTTP 403, "Resource not accessible by integration"). The
+  default token may not tag a commit that changes `.github/workflows`. bump tries
+  `RELEASE_PLZ_TOKEN` next, which can if it has the workflows permission. Otherwise merge any other
+  change and run again with `release-untagged-head`.
+- `release.yml` failed after the tag exists. Fix the cause and run `release.yml` again on the tag;
+  `bump.yml` refuses a version that is already tagged.
+
+Nothing in the release path calls a workflow of another repository. The tests of its scripts are
+[`test_release.py`](../.github/scripts/test_release.py), with a local git remote and stand-ins for
+`gh`, `cargo` and `release-plz`.
 
 ### Selective publishing
 

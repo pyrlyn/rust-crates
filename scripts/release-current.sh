@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The shared bump workflow needs a version step even when releasing an unchanged version.
+# bump.yml needs a version step even when releasing an unchanged version.
 # Avoid planning bumps for unrelated workspace crates in release-untagged-head mode.
 set -euo pipefail
 package="${2:?workspace package required}"

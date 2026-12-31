@@ -79,15 +79,21 @@ run, each with its own version, `rust/<crate>/CHANGELOG.md` and
   release), the only way to a release and the only thing that creates a
   `<crate>-v<version>` tag. First it checks that the crate is a workspace
   member, is publishable and that the workspace crates it depends on are already
-  on crates.io. It runs `release-plz update` (version and changelog from the
-  conventional commits), opens a pull request with that one commit, rebase-merges
-  it once the required checks are green, tags the commit that landed on main,
-  creates a draft release and dispatches `release.yml` on the tag: the tag must
+  on crates.io. It runs `release-plz update -p <crate>` (version and changelog from
+  the conventional commits) and stops if the version or the changelog of another
+  crate changed. It opens a pull request with that one commit, rebase-merges it
+  once `ci.yml` is green, tags the commit that landed on main, creates a draft
+  release and dispatches `release.yml` on the tag: the tag must
   name a publishable crate and the version in its `Cargo.toml`, then the gate
   runs again, `cargo publish -p <crate> --locked` goes to crates.io, and the
   draft is published. Anything failing before the merge closes the pull
   request: no tag, no release. `-f dry-run=true` opens the pull request, waits
-  for its checks and closes it.
+  for its checks and closes it. The steps are in `.github/scripts/bump.sh`, tested by
+  `python3 .github/scripts/test_release.py`.
+- When the version on `main` has no tag yet and there is nothing to commit, add
+  `-f release-untagged-head=true`: that commit is released as it stands.
+- A failed run opens an issue labelled `release-failure`, or comments on the open
+  one about the same crate or tag.
 - A crate that has never been tagged is released at the version in its
   `Cargo.toml` (`0.1.0`), with a new changelog. A crate that must not be
   published says `publish = false`.
@@ -114,10 +120,6 @@ merge it.
   Tags are still created only by `bump.yml`.
 
 ### Release order
-
-The shared bump workflow currently runs bare `release-plz update`, which can
-update other crates in the same commit. It must use `release-plz update -p
-<crate>` before releasing from this multi-crate workspace.
 
 A crate is released only after every workspace crate it depends on (normal,
 build, and dev-dependencies that carry a version) is on crates.io at the version
@@ -159,7 +161,7 @@ Two secrets must exist in the repo settings
 | Secret | Where to get it | Used by |
 | --- | --- | --- |
 | `CARGO_REGISTRY_TOKEN` | crates.io → Account Settings → API Tokens → New Token (needs `publish-new` and `publish-update` scopes; if you restrict it by crate, use name patterns such as `llm-*` or list every crate released from here, since a new crate has no name to pick yet). Add with `gh secret set CARGO_REGISTRY_TOKEN --repo pyrlyn/crates` | `release.yml`, job `crates-io`: `cargo publish -p <crate>` |
-| `RELEASE_PLZ_TOKEN` | A fine-grained PAT (or GitHub App token) with **Contents** and **Pull requests** read/write on this repo — see https://release-plz.dev/docs/github/token. The default `GITHUB_TOKEN` cannot trigger `release.yml` from the release PR it opens, so without this the release PR would land without CI. Add with `gh secret set RELEASE_PLZ_TOKEN --repo pyrlyn/crates` | `bump.yml`: pushes the version branch and opens the version PR |
+| `RELEASE_PLZ_TOKEN` | A fine-grained PAT (or GitHub App token) with **Contents** and **Pull requests** read/write on this repo, and **Workflows** read/write if it should also tag a commit that changes `.github/workflows` (the default token may not) — see https://release-plz.dev/docs/github/token. The default `GITHUB_TOKEN` cannot trigger `release.yml` from the release PR it opens, so without this the release PR would land without CI. Add with `gh secret set RELEASE_PLZ_TOKEN --repo pyrlyn/crates` | `bump.yml`: pushes the version branch, opens the version PR and creates the tag when the default token may not |
 
 Without `CARGO_REGISTRY_TOKEN` the release stops at the `crates-io` job with
 a loud error and publishes nothing; the tag and the draft release already exist,

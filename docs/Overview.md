@@ -29,7 +29,7 @@ the crates relate is in [[Architecture]].
 | --- | --- |
 | [`rust/`](../rust) | The workspace members: 43 crates plus the plugwright family under `rust/plugwright`. |
 | [`packages/swift/injecta`](../packages/swift/injecta) | A Swift package, the counterpart of the Rust crate injecta. Not part of the Cargo workspace. |
-| [`.github/workflows/`](../.github/workflows) | CI, the release path and selective publishing. CI is generated from [`ci/cue`](../ci/cue). |
+| [`.github/workflows/`](../.github/workflows) | CI, the release path and selective publishing, generated from [`ci/cue`](../ci/cue). |
 | [`scripts/`](../scripts), [`.github/scripts/`](../.github/scripts) | Release helpers and their tests. |
 | [`Cargo.toml`](../Cargo.toml) | Workspace members, shared plugwright dependency versions, cargo-workspaces settings. |
 
@@ -67,9 +67,9 @@ Planned work, as recorded in the plan files:
 
 ## Relation to other pyrlyn repositories
 
-- `ci.yml` is generated from [`ci/cue`](../ci/cue) with the shared CUE module of `pyrlyn/ci`. The
-  comment command and the release path call shared workflows from the same repository
-  (`ci-command.yml`, `bump.yml`, `ci-rust.yml`, `notify-release-failure.yml`).
+- The workflows are generated from [`ci/cue`](../ci/cue) with the shared CUE module of `pyrlyn/ci`.
+  The comment command and the result of a manual CI run use shared workflows from the same
+  repository (`ci-command.yml`, `ci-report.yml`). The release path uses none.
 - `renovate.json` extends the organization configuration in `pyrlyn/.github`.
 - Member `justfile`s can call `swarfr` to clean `target/` after tests; it is optional and the
   recipe is skipped when the tool is not installed.
