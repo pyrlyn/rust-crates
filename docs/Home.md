@@ -17,6 +17,7 @@ repository root is the vault, and notes live in `docs/`.
   commit to a release.
 - [[Build]]: toolchain, commands, CI and the release path.
 - [[Usage]]: depending on a crate and running the command-line tools.
+- [[remaining-work|Remaining work]]: what is still open, by priority.
 
 ## Modules
 
