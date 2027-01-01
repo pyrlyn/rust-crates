@@ -31,6 +31,9 @@ too much instead of too little. Paths are matched as `/`-separated repo-relative
 strings; `\` is read as a separator, `.` / empty segments are collapsed, and
 `**/x` also matches `x` at the root.
 
+`rules.unselectable()` names the gates without `paths` and `always`: no change selects them, most
+often because a key is misspelt. `selection.unmatched` lists the paths no gate claimed.
+
 Unknown keys (a host tool's `run = "..."`, `base = "..."`) are ignored. A host
 can also deserialize its own struct holding `GateSpec` values and build rules
 with `Rules::new(specs, Unmatched::All)`.

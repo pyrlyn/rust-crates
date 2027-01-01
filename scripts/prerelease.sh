@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Prerelease version step for bump.yml (pyrlyn/ci bump.yml `release-script`).
+# Prerelease version step for bump.yml (.github/scripts/bump.sh).
 # Usage: scripts/prerelease.sh <level> <pre> <package>
 #   level    patch | minor | major: how far past the last released version to go
 #   pre      the semver prerelease suffix, e.g. alpha.1

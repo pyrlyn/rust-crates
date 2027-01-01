@@ -12,7 +12,7 @@
 //! ```
 //!
 //! Copying a tree, fsyncing it and removing a directory stay local: `fs-kit`'s
-//! `copy_tree` does not fsync, and the pyrlyn/crates roadmap T16 `dir-ops`
+//! `copy_tree` does not fsync, and the pyrlyn/rust-crates roadmap T16 `dir-ops`
 //! that will is not written yet. Call sites stay here so the swap is one edit.
 
 use std::fs::{self, File};

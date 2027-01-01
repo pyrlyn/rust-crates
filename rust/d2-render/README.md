@@ -392,9 +392,9 @@ scripted stand-ins, so they run everywhere.
 ## License
 
 `license = "MIT AND MPL-2.0"`. Code written for this crate is under the MIT
-license ([LICENSE-MIT](https://github.com/pyrlyn/crates/blob/main/rust/d2-render/LICENSE-MIT)).
+license ([LICENSE-MIT](https://github.com/pyrlyn/rust-crates/blob/main/rust/d2-render/LICENSE-MIT)).
 The files under `src/native/` are a Rust rewrite of parts of D2 (Copyright
 2022 Terrastruct, Inc.) and stay under the Mozilla Public License 2.0
-([LICENSE-MPL-2.0](https://github.com/pyrlyn/crates/blob/main/rust/d2-render/LICENSE-MPL-2.0)),
+([LICENSE-MPL-2.0](https://github.com/pyrlyn/rust-crates/blob/main/rust/d2-render/LICENSE-MPL-2.0)),
 as stated at the top of each of those files. Both license texts ship in the
 crate package.

@@ -23,18 +23,19 @@ Direct dependencies of the workspace members. Path crates are this repo.
 
 | Package | Where | Source | Why here |
 | --- | --- | --- | --- |
-| cargo-changed-packages | local | https://github.com/pyrlyn/crates | Affected workspace packages |
-| file-backup | local | https://github.com/pyrlyn/crates | Sibling `.bak-<unix-seconds>` copies |
+| cargo-changed-packages | local | https://github.com/pyrlyn/rust-crates | Affected workspace packages |
+| file-backup | local | https://github.com/pyrlyn/rust-crates | Sibling `.bak-<unix-seconds>` copies |
 | dunce | local | https://gitlab.com/kornelski/dunce | `fs-kit` canonical paths without the Windows `\\?\` prefix |
-| git-changed-paths | local | https://github.com/pyrlyn/crates | Change set against a base ref |
-| path-gates | local | https://github.com/pyrlyn/crates | Changed paths to gates |
-| scoped-check | local | https://github.com/pyrlyn/crates | Check commands for a change |
-| telemetry-setup | local | https://github.com/pyrlyn/crates | tracing setup with secret redaction |
-| gettext-catalog | local | https://github.com/pyrlyn/crates | gettext catalogs, plural rules and fallback |
-| sqlite-change-feed | local | https://github.com/pyrlyn/crates | Cross-process SQLite change feed |
-| abi-drift | local | https://github.com/pyrlyn/crates | Drift tests for generated bindings |
-| keychain-secret | local | https://github.com/pyrlyn/crates | Secrets from the environment or the OS keychain |
-| rgba-png | local | https://github.com/pyrlyn/crates | RGBA8 frames and PNG files for screenshot tests and image decoding |
+| git-changed-paths | local | https://github.com/pyrlyn/rust-crates | Change set against a base ref |
+| crates-test-support | local | https://github.com/pyrlyn/rust-crates | Test fixtures of the change-scoped check crates |
+| path-gates | local | https://github.com/pyrlyn/rust-crates | Changed paths to gates |
+| scoped-check | local | https://github.com/pyrlyn/rust-crates | Check commands for a change |
+| telemetry-setup | local | https://github.com/pyrlyn/rust-crates | tracing setup with secret redaction |
+| gettext-catalog | local | https://github.com/pyrlyn/rust-crates | gettext catalogs, plural rules and fallback |
+| sqlite-change-feed | local | https://github.com/pyrlyn/rust-crates | Cross-process SQLite change feed |
+| abi-drift | local | https://github.com/pyrlyn/rust-crates | Drift tests for generated bindings |
+| keychain-secret | local | https://github.com/pyrlyn/rust-crates | Secrets from the environment or the OS keychain |
+| rgba-png | local | https://github.com/pyrlyn/rust-crates | RGBA8 frames and PNG files for screenshot tests and image decoding |
 | png | local | https://github.com/image-rs/image-png | PNG encode and decode in `rgba-png` |
 | anyhow | local | https://github.com/dtolnay/anyhow | Top-level errors of `scoped-check` |
 | assert_cmd | local | https://github.com/assert-rs/assert_cmd | Tests that run the `scoped-check` binary |

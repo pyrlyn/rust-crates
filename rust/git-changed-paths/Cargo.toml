@@ -5,7 +5,7 @@ edition = "2024"
 rust-version = "1.85"
 description = "Paths a git working tree changed relative to a base ref: commits, staged, unstaged and untracked files"
 license = "MIT"
-repository = "https://github.com/pyrlyn/crates"
+repository = "https://github.com/pyrlyn/rust-crates"
 
 [lints.rust]
 unsafe_code = "forbid"
@@ -14,4 +14,5 @@ unsafe_code = "forbid"
 thiserror = "2.0.21"
 
 [dev-dependencies]
+crates-test-support = { path = "../crates-test-support" }
 tempfile = "3.27.0"
