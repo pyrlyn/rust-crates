@@ -2,7 +2,7 @@
 
 If an AGENTS.md or CLAUDE.md exists higher in the tree, follow it too; on conflict, ask the creator.
 
-Rust plugin manager inside `pyrlyn/crates`: its crates are members of the root workspace (root
+Rust plugin manager inside `pyrlyn/rust-crates`: its crates are members of the root workspace (root
 `Cargo.lock`, `rust-toolchain.toml` and `[workspace.dependencies]`), released one crate at a time
 through the root release path (root README, "Release order"). The `mise.toml` tasks here run from
 this directory. CI: the root `rust / <target>` jobs in `.github/workflows/ci.yml` (generated from `ci/cue/ci.cue`).

@@ -26,7 +26,7 @@ GitHub account) on first import.
 1. Sign in at [sonarcloud.io](https://sonarcloud.io) with GitHub.
 2. Create or pick the organization bound to the **listepo** GitHub account and choose
    the free plan for open-source (public) projects.
-3. Import the **pyrlyn/crates** repository.
+3. Import the **pyrlyn/rust-crates** repository.
 4. Compare the **organization key** and **project key** shown in the UI with
    `sonar-project.properties`. If they differ, update the file so they match exactly;
    a mismatch makes the scan fail or report into the wrong project.
@@ -48,7 +48,7 @@ In the SonarCloud project: **Administration → Analysis Method → Automatic An
 
 ## 4. Add the `SONAR_TOKEN` secret
 
-On **pyrlyn/crates**: **Settings → Secrets and variables → Actions → New repository secret**
+On **pyrlyn/rust-crates**: **Settings → Secrets and variables → Actions → New repository secret**
 
 - Name: `SONAR_TOKEN`
 - Value: the token from step 3

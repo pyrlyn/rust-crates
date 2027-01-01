@@ -5,7 +5,7 @@ edition = "2024"
 rust-version = "1.91"
 description = "Workspace packages a set of changed paths affects, including reverse dependencies"
 license = "MIT"
-repository = "https://github.com/pyrlyn/crates"
+repository = "https://github.com/pyrlyn/rust-crates"
 
 [lints.rust]
 unsafe_code = "forbid"
@@ -17,4 +17,5 @@ guppy = "0.17.26"
 thiserror = "2.0.21"
 
 [dev-dependencies]
+crates-test-support = { path = "../crates-test-support" }
 tempfile = "3.27.0"

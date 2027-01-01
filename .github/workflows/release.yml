@@ -62,20 +62,28 @@ jobs:
   verify:
     needs: version
     if: needs.version.outputs.publish == 'true'
-    uses: pyrlyn/ci/.github/workflows/ci-rust.yml@main
-    permissions:
-      contents: read
-      actions: write
-    with:
-      matrix: '[{"os": "ubuntu-latest", "target": "x86_64-unknown-linux-gnu"}]'
-      feature-args: ""
-      clippy-args: --locked
-      setup-command: |
-        sudo apt-get update
-        sudo apt-get install -y --no-install-recommends libasound2-dev pkg-config
-        rustup target add wasm32-unknown-unknown
-      test-command: cargo test --workspace --locked
-      doc-tests: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      MISE_AUTO_INSTALL: "false"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.version.outputs.ref }}
+          persist-credentials: false
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+        with:
+          version: "2026.11.14"
+          cache: false
+          install_args: rust
+      - name: Setup
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libasound2-dev pkg-config
+          rustup target add wasm32-unknown-unknown
+      - run: cargo fmt --all --check
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - run: cargo test --workspace --locked
   crates-io:
     needs:
       - version
@@ -153,12 +161,20 @@ jobs:
       - crates-io
       - publish
     if: always() && contains(needs.*.result, 'failure')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions:
-      actions: read
+      contents: read
       issues: write
-    uses: pyrlyn/ci/.github/workflows/notify-release-failure.yml@main
-    with:
-      ref: ${{ needs.version.outputs.tag || inputs.tag }}
-      needs: ${{ toJSON(needs) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Open or update the release-failure issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NEEDS: ${{ toJSON(needs) }}
+          WHAT: ${{ needs.version.outputs.tag || inputs.tag }}
+        run: .github/scripts/notify-release-failure.sh "$WHAT"
 permissions:
   contents: read

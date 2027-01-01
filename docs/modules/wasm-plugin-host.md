@@ -17,7 +17,7 @@ Runs WebAssembly plugins with extism: one worker thread per plugin, a memory cap
 | Edition | 2024 |
 | Minimum Rust | 1.98 |
 | License | MIT OR Apache-2.0 |
-| Publishing | releasable (no `publish = false`) |
+| Publishing | `publish = false`: crates.io has a `wasm_plugin_host` of another project, and treats `-` and `_` as the same |
 
 ## Entry points
 
