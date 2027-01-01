@@ -23,7 +23,6 @@ jobs:
       changelog: ${{ steps.decide.outputs.changelog }}
       tag: ${{ steps.decide.outputs.tag }}
       publish: ${{ steps.decide.outputs.publish }}
-      ref: ${{ steps.decide.outputs.ref }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -56,7 +55,6 @@ jobs:
             echo "version=$version"
             echo "changelog=$changelog"
             echo "tag=$TAG"
-            echo "ref=$ref"
             echo "publish=true"
           } >> "$GITHUB_OUTPUT"
   verify:
@@ -69,7 +67,6 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ needs.version.outputs.ref }}
           persist-credentials: false
       - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
@@ -93,7 +90,6 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ needs.version.outputs.ref }}
           persist-credentials: false
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
       - name: Publish the crate
@@ -134,7 +130,6 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ needs.version.outputs.ref }}
           persist-credentials: false
       - name: Publish release
         env:
