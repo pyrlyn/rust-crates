@@ -18,7 +18,7 @@ macro_rules! guard {
     ($(#[$attribute:meta])* $name:ident) => {
         $(#[$attribute])*
         #[must_use = "the lock is released as soon as the guard is dropped"]
-        pub struct $name<'held, T: ?Sized>(pub(crate) std::sync::$name<'held, T>);
+        pub struct $name<'held, T: ?Sized>(pub(crate) crate::sync::$name<'held, T>);
 
         impl<T: ?Sized> Deref for $name<'_, T> {
             type Target = T;

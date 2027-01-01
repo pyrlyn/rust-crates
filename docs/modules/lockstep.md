@@ -40,12 +40,12 @@ Locks that cannot deadlock, by one global acquisition order or lock-free structu
 
 - Workspace crates it depends on: none.
 - Workspace crates that depend on it: none.
-- Third-party crates: `sdd`; `parking_lot` in tests only.
+- Third-party crates: `sdd`; `parking_lot` in tests only, `loom` with `--cfg loom` only.
 
 ## Source and tests
 
-- [`src/`](../../rust/lockstep/src): `detect.rs`, `guard.rs`, `lib.rs`, `lockfree`, `ordered`, `testing`.
-- [`tests/ordered.rs`](../../rust/lockstep/tests/ordered.rs), [`tests/detect.rs`](../../rust/lockstep/tests/detect.rs), [`tests/lockfree.rs`](../../rust/lockstep/tests/lockfree.rs) and [`tests/outside_locks.rs`](../../rust/lockstep/tests/outside_locks.rs), which runs clippy; the `compile_fail` examples are in the docs of `src/ordered`.
+- [`src/`](../../rust/lockstep/src): `detect.rs`, `guard.rs`, `lib.rs`, `lockfree`, `ordered`, `sync.rs`, `testing`.
+- [`tests/ordered.rs`](../../rust/lockstep/tests/ordered.rs), [`tests/detect.rs`](../../rust/lockstep/tests/detect.rs), [`tests/lockfree.rs`](../../rust/lockstep/tests/lockfree.rs) and [`tests/outside_locks.rs`](../../rust/lockstep/tests/outside_locks.rs), which runs clippy. [`tests/loom.rs`](../../rust/lockstep/tests/loom.rs) has model tests, which need `--cfg loom`, and [`tests/stress.rs`](../../rust/lockstep/tests/stress.rs) runs many threads; the `compile_fail` examples are in the docs of `src/ordered`.
 - Crate README: [`rust/lockstep/README.md`](../../rust/lockstep/README.md).
 
 Back to [[Modules]].

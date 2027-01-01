@@ -44,6 +44,7 @@ Direct dependencies of the workspace members. Path crates are this repo.
 | determinator | local | https://github.com/guppy-rs/guppy/tree/main/determinator | Maps changed paths to affected packages |
 | globset | local | https://github.com/BurntSushi/ripgrep/tree/master/crates/globset | Compile and match gate globs |
 | guppy | local | https://github.com/guppy-rs/guppy | Cargo package graph |
+| loom | local | https://crates.io/crates/loom | Model tests of `lockstep` |
 | rstest | local | https://github.com/la10736/rstest | Parameterized tests in `file-backup` |
 | sdd | local | https://crates.io/crates/sdd | Lock-free queue and stack in `lockstep` |
 | same-file | local | https://github.com/BurntSushi/same-file | Hard-link check on every platform in `file-backup` |

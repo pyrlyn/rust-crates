@@ -1,12 +1,13 @@
 //! Several mutexes of one level, taken together.
 
 use std::fmt;
-use std::sync::{LockResult, Mutex, PoisonError, TryLockError, TryLockResult};
+use std::sync::{LockResult, PoisonError, TryLockError, TryLockResult};
 
 use super::level::{After, Level};
 use super::mutex::OrderedMutex;
 use super::token::{Held, Token};
 use crate::guard::MutexGuard;
+use crate::sync::{self, Mutex};
 
 /// Mutexes of one level that are taken at once.
 ///
@@ -124,7 +125,7 @@ impl<'locks, L: Level, T: ?Sized> MutexGroup<'locks, L, T> {
     /// Takes the locks by address with `take_one`. Returning early drops the guards taken so far.
     fn take<'held>(
         &'held self,
-        take_one: impl Fn(&'held Mutex<T>) -> TryLockResult<std::sync::MutexGuard<'held, T>>,
+        take_one: impl Fn(&'held Mutex<T>) -> TryLockResult<sync::MutexGuard<'held, T>>,
     ) -> TryLockResult<(Vec<MutexGuard<'held, T>>, Token<'held, L>)> {
         let mut poisoned = false;
         let mut guards: Vec<(usize, MutexGuard<'held, T>)> = Vec::with_capacity(self.locks.len());

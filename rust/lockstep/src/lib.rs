@@ -22,6 +22,7 @@ pub mod detect;
 pub mod guard;
 pub mod lockfree;
 pub mod ordered;
+mod sync;
 
 #[cfg(test)]
 mod testing;

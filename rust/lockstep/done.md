@@ -53,3 +53,12 @@ holds and reports a lock that is not above all of them, before the thread waits.
 assertions or the `detector` feature; `on_violation` chooses between a panic and a line on standard
 error. Tests in `tests/detect.rs` pass in a debug build and in release builds with and without the
 feature; the log mode runs in a process of its own.
+
+### T7. Model and stress tests
+
+`src/sync.rs` chooses the locks the crate is built on: those of `std`, or those of loom with
+`--cfg loom`. The models in `tests/loom.rs` nest levels, readers and writers, a group listed both
+ways round and ranks, and check the root token; one more shows that loom finds the deadlock of two
+plain mutexes. `tests/stress.rs` runs 16 threads that hold up to six locks each, and fails on a
+deadlock instead of hanging. CI runs the stress test on every platform and the models on Linux. The
+lock-free types are not modelled, because `sdd` does not use the types of loom.

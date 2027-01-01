@@ -10,6 +10,7 @@ publish = false
 
 [lints.rust]
 unsafe_code = "forbid"
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(loom)"] }
 
 [features]
 # Checks the ranks of `RankedMutex` in release builds too. Builds with debug assertions always do.
@@ -17,6 +18,10 @@ detector = []
 
 [dependencies]
 sdd = "4.12.0"
+
+# Only for the model tests, which replace the `std` locks: see `src/sync.rs`.
+[target.'cfg(loom)'.dependencies]
+loom = "0.7.2"
 
 [dev-dependencies]
 parking_lot = "0.12.5"

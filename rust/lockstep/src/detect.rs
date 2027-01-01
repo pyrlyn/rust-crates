@@ -33,6 +33,8 @@ use std::marker::PhantomData;
 use std::panic::Location;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use crate::sync::per_thread;
+
 /// Whether this build checks ranks: it has debug assertions or the `detector` feature.
 pub const ENABLED: bool = cfg!(any(debug_assertions, feature = "detector"));
 
@@ -71,9 +73,9 @@ impl fmt::Display for Lock {
     }
 }
 
-thread_local! {
+per_thread! {
     /// The ranked locks this thread holds, in the order it took them.
-    static HELD: RefCell<Vec<Lock>> = const { RefCell::new(Vec::new()) };
+    static HELD: RefCell<Vec<Lock>> = const { RefCell::new(Vec::new()) }
 }
 
 /// The place of a held lock in the list of its thread. Dropping it takes the lock off the list.
@@ -103,14 +105,15 @@ impl HeldRank {
             rank,
             taken_at: Location::caller(),
         };
-        let highest = HELD.with_borrow(|locks| {
+        let highest = HELD.with(|locks| {
+            let locks = locks.borrow();
             let same_level = locks.iter().filter(|held| held.level == level);
             same_level.copied().max_by_key(|held| held.rank)
         });
         if let Some(highest) = highest.filter(|highest| highest.rank >= rank) {
             report(lock, highest);
         }
-        HELD.with_borrow_mut(|locks| locks.push(lock));
+        HELD.with(|locks| locks.borrow_mut().push(lock));
         held.lock = Some((level, rank));
         held
     }

@@ -2,13 +2,16 @@
 
 use std::fmt;
 use std::marker::PhantomData;
-use std::sync::{LockResult, Mutex, PoisonError, TryLockError, TryLockResult};
+use std::sync::{LockResult, PoisonError, TryLockError, TryLockResult};
 
 use super::level::{After, Level};
 use super::token::{Held, Token};
 use crate::guard::MutexGuard;
+#[cfg(loom)]
+use crate::sync::Poison as _;
+use crate::sync::{const_lock_fn, Mutex};
 
-/// A [`Mutex`] of level `L`.
+/// A [`Mutex`](std::sync::Mutex) of level `L`.
 ///
 /// It poisons as the `std` mutex does: a panic while the lock is held makes later calls return
 /// the guard and its token inside a [`PoisonError`].
@@ -18,11 +21,13 @@ pub struct OrderedMutex<L: Level, T: ?Sized> {
 }
 
 impl<L: Level, T> OrderedMutex<L, T> {
-    /// An unlocked mutex holding `value`.
-    pub const fn new(value: T) -> Self {
-        Self {
-            level: PhantomData,
-            inner: Mutex::new(value),
+    const_lock_fn! {
+        /// An unlocked mutex holding `value`.
+        pub const fn new(value: T) -> Self {
+            Self {
+                level: PhantomData,
+                inner: Mutex::new(value),
+            }
         }
     }
 
