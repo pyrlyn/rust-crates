@@ -2,7 +2,7 @@
 
 | Program | How to install | Why here | Source |
 | --- | --- | --- | --- |
-| rustc, cargo | rustup (the root `rust-toolchain.toml` of `pyrlyn/crates`, plus `wasm32-unknown-unknown`) | Build; plugwright also runs cargo to build plugins | https://github.com/rust-lang/rust |
+| rustc, cargo | rustup (the root `rust-toolchain.toml` of `pyrlyn/rust-crates`, plus `wasm32-unknown-unknown`) | Build; plugwright also runs cargo to build plugins | https://github.com/rust-lang/rust |
 | mise | see its docs | Task runner (`mise run check/test/demo/perf/...`) | https://github.com/jdx/mise |
 | git | system | Git plugin sources are fetched with the `git` CLI | https://git-scm.com |
 | C compiler driver (cc/clang) or `link.exe` | system / Xcode CLT / Visual Studio | Relinking static-library plugins | https://github.com/rust-lang/cc-rs |
@@ -15,7 +15,7 @@
 | Package | Where | Source | Why here |
 | --- | --- | --- | --- |
 | cargo_metadata | local | https://github.com/oli-obk/cargo_metadata | Finds a workspace crate by name for `cargo plugwright lib / wasm / plugin` |
-| fs-kit | local | https://github.com/pyrlyn/crates/tree/main/rust/fs-kit | Canonical source paths without the Windows `\\?\` prefix (plugwright-build) |
+| fs-kit | local | https://github.com/pyrlyn/rust-crates/tree/main/rust/fs-kit | Canonical source paths without the Windows `\\?\` prefix (plugwright-build) |
 | cc | local | https://github.com/rust-lang/cc-rs | Finds the linker for static-library relinking |
 | libc | local | https://github.com/rust-lang/libc | dlopen probes, rlimits, Seatbelt and Landlock/seccomp calls, POSIX shared memory for isolated calls |
 | libloading | local | https://github.com/nagisa/rust_libloading | Loads native plugin libraries |

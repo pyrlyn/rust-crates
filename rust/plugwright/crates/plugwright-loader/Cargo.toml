@@ -6,7 +6,7 @@ edition = "2024"
 # wasmtime 49 needs 1.96.
 rust-version = "1.96"
 license = "MIT OR Apache-2.0"
-repository = "https://github.com/pyrlyn/crates"
+repository = "https://github.com/pyrlyn/rust-crates"
 keywords = ["plugin", "dylib", "wasm", "loader"]
 categories = ["development-tools", "wasm"]
 

@@ -6,7 +6,7 @@ edition = "2024"
 rust-version = "1.85"
 description = "Throwaway git repositories and cargo workspaces for the tests of the change-scoped check crates"
 license = "MIT"
-repository = "https://github.com/pyrlyn/crates"
+repository = "https://github.com/pyrlyn/rust-crates"
 publish = false
 
 [lints.rust]

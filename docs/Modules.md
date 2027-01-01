@@ -101,7 +101,7 @@ side by side under `rust/`. How the groups relate is in [[Architecture]].
 
 | Crate | Version | Kind | Releasable | Purpose |
 | --- | --- | --- | --- | --- |
-| [[wasm-plugin-host]] | 0.1.0 | library | yes | Runs WebAssembly plugins with extism: one worker thread per plugin, a memory cap, per-call deadlines and a control lane served before events. |
+| [[wasm-plugin-host]] | 0.1.0 | library | no | Runs WebAssembly plugins with extism: one worker thread per plugin, a memory cap, per-call deadlines and a control lane served before events. |
 | [[plugwright]] | 0.1.0 | library family, `cargo plugwright`, runner | yes, except `plugwright-wasmer` and the examples | Plugin manager for Rust hosts: builds, caches, loads, isolates and unloads native and Wasm plugins. |
 
 ## Concurrency
