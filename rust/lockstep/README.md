@@ -80,8 +80,21 @@ it to keep it.
 ## Enable
 
 Add `lockstep` as a dependency, list the levels once with `levels!`, and
-replace `Mutex`/`RwLock` with `OrderedMutex`/`OrderedRwLock`. A clippy
-`disallowed-types` config that rejects other locks is planned.
+replace `Mutex`/`RwLock` with `OrderedMutex`/`OrderedRwLock`.
+
+To find locks taken outside the crate, copy [`clippy/clippy.toml`](clippy/clippy.toml)
+to the root of your workspace. If you have a `clippy.toml`, add the
+`disallowed-types` list to it, because clippy reads one file only. Clippy then
+warns about the `Mutex` and `RwLock` types of `std` and `parking_lot`. Make that
+an error in `Cargo.toml`:
+
+```toml
+[lints.clippy]
+disallowed_types = "deny"
+```
+
+Allow the lint where such a lock is right, for example around one that never
+meets another lock.
 
 The detector is on in builds with debug assertions. To have it in release
 builds too, enable the `detector` feature.
@@ -110,7 +123,8 @@ Planned: loom model tests and stress tests (see `plan.md`).
 
 ## Limitations
 
-- Locks outside the crate are not covered.
+- Locks outside the crate are not covered. The clippy config finds them in your
+  code, not in the crates you depend on.
 - Ranks are not checked in a release build without the `detector` feature, so a
   wrong order among locks of one level can deadlock there.
 - Use one `levels!` list per program: locks of two lists cannot be nested.

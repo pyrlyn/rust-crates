@@ -1,4 +1,3 @@
-- T5. Detect locks taken outside the crate
 - T7. Model and stress tests
 - T8. Deadlock scenario tests
 - T9. Documentation with examples

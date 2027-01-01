@@ -38,6 +38,13 @@ returns a `Popped`, which lends the value. Tests in `tests/lockfree.rs` run four
 four consumers at once and check that each value comes out once and that the queue keeps the order
 of each producer.
 
+### T5. Detect locks taken outside the crate
+
+`clippy/clippy.toml` is a `disallowed-types` list with the `Mutex` and `RwLock` types of `std` and
+`parking_lot`; the README says how to enable it. `tests/outside_locks.rs` runs clippy with that file
+on `tests/fixtures/outside_locks.rs`, which takes each listed lock, and checks that every one is
+reported.
+
 ### T6. Runtime order-violation detector
 
 `RankedMutex` is a mutex of a level with a rank. Levels stay checked at compile time, by the new
