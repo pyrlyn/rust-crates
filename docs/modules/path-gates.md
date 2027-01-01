@@ -23,6 +23,7 @@ Maps changed paths to named gates by glob rules from a TOML config. A path that 
 
 - `Rules::from_toml(text)` and `Rules::new(specs, unmatched)`: build the rules.
 - `Rules::select(paths)`: returns a `Selection` (`gates`, and `all` when an unclaimed path selected everything).
+- `Rules::unselectable()`: names of the gates without `paths` and `always`, which no change selects; the host reports them.
 - `GateSpec`: one `[[gate]]` entry (`name`, `paths`, `always`).
 - `Unmatched`: `All` (default) or `Ignore`.
 

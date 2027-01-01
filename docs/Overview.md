@@ -29,7 +29,7 @@ the crates relate is in [[Architecture]].
 | --- | --- |
 | [`rust/`](../rust) | The workspace members: 43 crates plus the plugwright family under `rust/plugwright`. |
 | [`packages/swift/injecta`](../packages/swift/injecta) | A Swift package, the counterpart of the Rust crate injecta. Not part of the Cargo workspace. |
-| [`.github/workflows/`](../.github/workflows) | CI, the release path and selective publishing. CI is generated from [`ci/cue`](../ci/cue). |
+| [`.github/workflows/`](../.github/workflows) | CI, the release path and selective publishing, generated from [`ci/cue`](../ci/cue). |
 | [`scripts/`](../scripts), [`.github/scripts/`](../.github/scripts) | Release helpers and their tests. |
 | [`Cargo.toml`](../Cargo.toml) | Workspace members, shared plugwright dependency versions, cargo-workspaces settings. |
 
@@ -37,8 +37,8 @@ the crates relate is in [[Architecture]].
 
 What exists today, at the commit these notes describe:
 
-- The workspace has 65 members: 43 crates directly under `rust/`, 18 `plugwright` crates and 4
-  plugwright examples. Two more Rust workspaces are deliberately excluded and keep their own
+- The workspace has 69 members: 44 crates directly under `rust/`, 3 under `rust/sqlitex`, 18
+  `plugwright` crates and 4 plugwright examples. Two more Rust workspaces are deliberately excluded and keep their own
   `Cargo.lock`: `rust/injecta/bench` and `rust/plugwright/crates/plugwright-wasmer`.
 - Almost every crate is at version 0.1.0. `file-backup` and `target-prune` are at 0.2.0,
   `shell-completions` at 0.1.1 and `sccache-r2` at 0.1.0-alpha.1.
@@ -46,9 +46,9 @@ What exists today, at the commit these notes describe:
   `abi-drift`, `change-preview`, `file-backup`, `fs-kit`, `gettext-catalog`, `keychain-secret`,
   `operation-icons`, `sccache-r2`, `shell-completions`, `sqlite-change-feed`,
   `telemetry-setup`.
-- These crates say `publish = false` and are consumed by path or by git revision: `lockstep`,
-  `owner-listener`, `rgba-png`, `workspace-graph`, `plugwright-wasmer` and the plugwright
-  examples.
+- These crates say `publish = false` and are consumed by path or by git revision:
+  `crates-test-support` (tests only), `lockstep`, `owner-listener`, `rgba-png`,
+  `wasm-plugin-host`, `workspace-graph`, `plugwright-wasmer` and the plugwright examples.
 - [[lockstep]] has its ordered locks, its run-time detector and its lock-free types; model tests are not written yet.
 - The default license is `GPL-3.0-or-later` (`[workspace.package]`). Several crates set their
   own: `MIT`, `MIT OR Apache-2.0`, `Apache-2.0`, `MIT AND MPL-2.0`, or
@@ -67,19 +67,15 @@ Planned work, as recorded in the plan files:
 
 ## Relation to other pyrlyn repositories
 
-- `ci.yml` is generated from [`ci/cue`](../ci/cue) with the shared CUE module of `pyrlyn/ci`. The
-  comment command and the release path call shared workflows from the same repository
-  (`ci-command.yml`, `bump.yml`, `ci-rust.yml`, `notify-release-failure.yml`).
+- The workflows are generated from [`ci/cue`](../ci/cue) with the shared CUE module of `pyrlyn/ci`.
+  The comment command and the result of a manual CI run use shared workflows from the same
+  repository (`ci-command.yml`, `ci-report.yml`). The release path uses none.
 - `renovate.json` extends the organization configuration in `pyrlyn/.github`.
 - Member `justfile`s can call `swarfr` to clean `target/` after tests; it is optional and the
   recipe is skipped when the tool is not installed.
 
 No crate in this workspace depends on code from another pyrlyn repository: the dependency
 direction is from the applications to these crates.
-
-> [!note]
-> The `repository` field of every `Cargo.toml`, the README badges and several documents name
-> `https://github.com/pyrlyn/crates`. The GitHub repository is `pyrlyn/rust-crates`.
 
 ## Where to go next
 

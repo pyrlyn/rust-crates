@@ -1,6 +1,6 @@
 # lockstep — plan
 
-GitHub: https://github.com/pyrlyn/crates/tree/main/rust/lockstep
+GitHub: https://github.com/pyrlyn/rust-crates/tree/main/rust/lockstep
 
 Locks that cannot deadlock: one global acquisition order, or lock-free structures. Research and
 the chosen approach (decisions 1–10): [docs/research.md](docs/research.md). Finished tasks:

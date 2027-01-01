@@ -1,4 +1,4 @@
-# Rust comes from rust-toolchain.toml (rustup), like the rest of pyrlyn/crates.
+# Rust comes from rust-toolchain.toml (rustup), like the rest of pyrlyn/rust-crates.
 
 [tasks.check]
 run = ["cargo fmt --all --check", "cargo clippy --workspace --all-targets -- -D warnings"]

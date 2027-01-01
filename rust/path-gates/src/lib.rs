@@ -135,6 +135,16 @@ impl Rules {
         self.gates.iter().map(|g| g.name.as_str())
     }
 
+    /// Names of the gates no changed path can select: they have neither `paths` nor `always`, most
+    /// often because a key is misspelt (this crate ignores keys it does not know). They still run
+    /// with every other gate when [`Selection::all`] is set. The host decides how to report them.
+    pub fn unselectable(&self) -> impl Iterator<Item = &str> {
+        self.gates
+            .iter()
+            .filter(|g| g.globs.is_empty() && !g.always)
+            .map(|g| g.name.as_str())
+    }
+
     /// Select the gates for repo-relative changed paths. Empty input selects nothing.
     ///
     /// Backslashes are read as separators so Windows-style input matches the same globs.

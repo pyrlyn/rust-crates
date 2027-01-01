@@ -29,6 +29,7 @@ side by side under `rust/`. How the groups relate is in [[Architecture]].
 | Crate | Version | Kind | Releasable | Purpose |
 | --- | --- | --- | --- | --- |
 | [[cargo-changed-packages]] | 0.1.0 | library | yes | Computes the workspace packages a set of changed paths affects, including reverse dependencies. |
+| [[crates-test-support]] | 0.1.0 | library | no | Throwaway git repositories and cargo workspaces for the tests of the change-scoped check crates. |
 | [[git-changed-paths]] | 0.1.0 | library | yes | Lists the paths a git working tree changed relative to a base ref: commits since the merge base, staged and unstaged edits, untracked files that are not ignored, deleted files and both sides of a rename. |
 | [[path-gates]] | 0.1.0 | library | yes | Maps changed paths to named gates by glob rules from a TOML config. |
 | [[scoped-check]] | 0.1.0 | binary | yes | Binary that runs only the check commands a change touches. |
@@ -100,7 +101,7 @@ side by side under `rust/`. How the groups relate is in [[Architecture]].
 
 | Crate | Version | Kind | Releasable | Purpose |
 | --- | --- | --- | --- | --- |
-| [[wasm-plugin-host]] | 0.1.0 | library | yes | Runs WebAssembly plugins with extism: one worker thread per plugin, a memory cap, per-call deadlines and a control lane served before events. |
+| [[wasm-plugin-host]] | 0.1.0 | library | no | Runs WebAssembly plugins with extism: one worker thread per plugin, a memory cap, per-call deadlines and a control lane served before events. |
 | [[plugwright]] | 0.1.0 | library family, `cargo plugwright`, runner | yes, except `plugwright-wasmer` and the examples | Plugin manager for Rust hosts: builds, caches, loads, isolates and unloads native and Wasm plugins. |
 
 ## Concurrency

@@ -5,7 +5,7 @@ edition = "2021"
 rust-version = "1.86"
 description = "Replace a file atomically: write a sibling temp file, keep the old permissions and symlinks, optionally fsync, then rename it over the target"
 license.workspace = true
-repository = "https://github.com/pyrlyn/crates"
+repository = "https://github.com/pyrlyn/rust-crates"
 keywords = ["atomic", "write", "file", "rename", "fsync"]
 categories = ["filesystem"]
 
