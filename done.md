@@ -1,5 +1,27 @@
 # crates — completed tasks
 
+### T9. Robustness batch: dead gates, dropped paths, `./` stripping
+
+A `[[gate]]` with `run` but no `paths`/`always` could never be selected and nobody said so, and `Selection::unmatched` was never shown when `unmatched = "ignore"`.
+
+Done: `path_gates::Rules::unselectable()` names the gates without `paths` and `always`; `scoped-check plan` and `run` warn about each on stderr. `plan` prints `ignored <path>: no gate claims it`, `run` prints them on one line, and `plan --json` has an `ignored` array. Repeated `./` was already collapsed (`repeated_dot_and_empty_segments_are_collapsed`). Tests: `a_gate_without_paths_and_always_is_unselectable`, `a_gate_no_change_can_select_is_reported`, `ignored_paths_are_shown`.
+
+### T8. Parse the scoped-check config TOML once
+
+One struct parses `scoped-check.toml` once: each `[[gate]]` entry embeds `path_gates::GateSpec` next to `run`, and `Rules::new` compiles the specs. Test: `gate_keys_of_a_wrong_type_are_config_errors`.
+
+### T7. Extract the shared test fixtures
+
+New dev-only crate `crates-test-support` (`publish = false`, no dependencies): the git helpers and the "`a` depends on `b`, `c` is unrelated" workspace that `git-changed-paths`, `cargo-changed-packages` and `scoped-check` each kept a copy of.
+
+### T6. Deduplicate git-toplevel discovery
+
+`scoped-check` calls the public `git_changed_paths::toplevel` and has no copy of its own. `toplevel` now cuts off only the line ending, as that copy did, so a repository whose name ends in a space still works. cox (`crates/cox-tools/src/git.rs`) and swarfr (`src/session.rs`) had the same pattern; swapping them is up to those projects.
+
+### T5. Error-quality fixes: canonicalize and NotARepository
+
+`cargo_changed_packages::Error::Unresolved` for a workspace root that cannot be looked up; two failed lookups no longer count as the same root, and cargo is not run for a missing root. `git_changed_paths::Error::Directory` for a path that is missing or not a directory, which used to be `NotARepository`. Both are new variants of public enums, so the next release of each crate is a breaking one. Tests: `a_missing_root_has_its_own_error`, `two_failed_root_lookups_are_not_the_same_root`, `a_missing_directory_and_a_file_are_not_called_a_missing_repository`.
+
 ### T2. `{changed}` silently expands to empty in full mode
 
 `rust/scoped-check/src/plan.rs:87-91` sets `changed: String::new()` for `--all`, unmatched-path fallback, and error fallbacks, while `paths` is usually already known (`plan.rs:58-63`). A gate `run = "gofmt -w {changed}"` becomes `gofmt -w` (reads stdin, hangs CI); test `cli.rs:176-180` pins the trailing-empty behavior. Done means: the full quoted path list is substituted whenever paths are known, and a forced plan that still contains `{changed}` with unknown paths warns or refuses.

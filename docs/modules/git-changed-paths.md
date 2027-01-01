@@ -23,7 +23,7 @@ Lists the paths a git working tree changed relative to a base ref: commits since
 
 - `changed_paths(repo, base)`: returns `ChangedPaths`; paths are relative to the repository top level.
 - `toplevel(repo)`: the repository top level.
-- `Error`: includes `ShallowNoMergeBase` for a shallow clone with no common history.
+- `Error`: includes `Directory` for a path that is missing or not a directory, `NotARepository` for a directory outside git, and `ShallowNoMergeBase` for a shallow clone with no common history.
 
 ## Behavior and limits
 

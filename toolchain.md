@@ -27,6 +27,7 @@ Direct dependencies of the workspace members. Path crates are this repo.
 | file-backup | local | https://github.com/pyrlyn/rust-crates | Sibling `.bak-<unix-seconds>` copies |
 | dunce | local | https://gitlab.com/kornelski/dunce | `fs-kit` canonical paths without the Windows `\\?\` prefix |
 | git-changed-paths | local | https://github.com/pyrlyn/rust-crates | Change set against a base ref |
+| crates-test-support | local | https://github.com/pyrlyn/rust-crates | Test fixtures of the change-scoped check crates |
 | path-gates | local | https://github.com/pyrlyn/rust-crates | Changed paths to gates |
 | scoped-check | local | https://github.com/pyrlyn/rust-crates | Check commands for a change |
 | telemetry-setup | local | https://github.com/pyrlyn/rust-crates | tracing setup with secret redaction |

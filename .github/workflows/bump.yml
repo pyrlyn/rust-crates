@@ -29,6 +29,9 @@ name: Bump and release
         description: release the untagged version already on main (nothing to commit) as it stands
         default: false
         type: boolean
+concurrency:
+  group: bump
+  cancel-in-progress: false
 jobs:
   package:
     runs-on: ubuntu-latest
@@ -50,36 +53,83 @@ jobs:
         run: .github/scripts/release-crate.sh "$PACKAGE" >> "$GITHUB_OUTPUT"
   bump:
     needs: package
-    uses: pyrlyn/ci/.github/workflows/bump.yml@main
+    runs-on: ubuntu-latest
     permissions:
       contents: write
       pull-requests: write
       actions: write
-      checks: read
-      statuses: read
+    defaults:
+      run:
+        shell: bash
+    env:
+      DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+      PACKAGE: ${{ needs.package.outputs.package }}
+      CHANGELOG: ${{ needs.package.outputs.changelog }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: taiki-e/install-action@ab6895351a88b908e96a4697860d4ffea5e57dbe # v2.87.27
+        with:
+          tool: release-plz@0.3.169
+      - name: Version pull request
+        id: prepare
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LEVEL: ${{ inputs.level }}
+          PRERELEASE: ${{ inputs.prerelease }}
+          PUSH_TOKEN: ${{ secrets.RELEASE_PLZ_TOKEN || github.token }}
+          UNTAGGED_HEAD: ${{ inputs.release-untagged-head }}
+        run: .github/scripts/bump.sh prepare
+      - name: Merge
+        id: land
+        if: '!inputs.dry-run'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MODE: ${{ steps.prepare.outputs.mode }}
+          PR: ${{ steps.prepare.outputs.pr }}
+          BRANCH: ${{ steps.prepare.outputs.branch }}
+          HEAD: ${{ steps.prepare.outputs.head }}
+          BASE: ${{ steps.prepare.outputs.base }}
+          PUSH_TOKEN: ${{ secrets.RELEASE_PLZ_TOKEN || github.token }}
+        run: .github/scripts/bump.sh land
+      - name: Tag, draft release and release.yml
+        if: '!inputs.dry-run'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PUSH_TOKEN: ${{ secrets.RELEASE_PLZ_TOKEN || github.token }}
+          SHA: ${{ steps.land.outputs.sha }}
+          TAG: ${{ steps.prepare.outputs.tag }}
+          VERSION: ${{ steps.prepare.outputs.version }}
+        run: .github/scripts/bump.sh tag
+      - name: Close the pull request that did not land
+        if: always() && steps.prepare.outputs.pr != '' && steps.land.outputs.sha == ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ steps.prepare.outputs.pr }}
+          BRANCH: ${{ steps.prepare.outputs.branch }}
+          PUSH_TOKEN: ${{ secrets.RELEASE_PLZ_TOKEN || github.token }}
+        run: .github/scripts/bump.sh abandon
+  notify-failure:
+    needs:
+      - package
+      - bump
+    if: always() && needs.bump.result == 'failure'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
       issues: write
-    with:
-      level: ${{ inputs.level }}
-      release-script: ${{ inputs.prerelease != '' && 'scripts/prerelease.sh' || inputs.release-untagged-head && 'scripts/release-current.sh' || '' }}
-      release-script-args: ${{ inputs.prerelease }} ${{ inputs.package }}
-      dry-run: ${{ inputs.dry-run }}
-      release-untagged-head: ${{ inputs.release-untagged-head }}
-      prerelease: true
-      release-title-suffix: ' (dev build)'
-      release-notes-header: |-
-        > [!WARNING]
-        > Dev build: a development snapshot, published as a prerelease.
-      release-plz-update: ${{ inputs.prerelease == '' }}
-      package: ${{ needs.package.outputs.package }}
-      tag-prefix: ${{ needs.package.outputs.package }}-v
-      commit-message: 'chore: release ${{ needs.package.outputs.package }}-v{version}'
-      notes-command: |
-        { git show "$SHA:${{ needs.package.outputs.changelog }}" 2>/dev/null || true; } \
-          | .github/scripts/changelog-section.sh "$VERSION" > "$NOTES_FILE" || true
-      mise: false
-      ci-workflows: ci.yml
-      release-workflows: release.yml
-    secrets:
-      BUMP_TOKEN: ${{ secrets.RELEASE_PLZ_TOKEN }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Open or update the release-failure issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NEEDS: ${{ toJSON(needs) }}
+          WHAT: ${{ needs.package.outputs.package }}
+        run: .github/scripts/notify-release-failure.sh "$WHAT"
 permissions:
   contents: read
