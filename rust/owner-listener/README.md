@@ -26,5 +26,5 @@ repository's decision.
 The crate is not published to crates.io. Depend on it with a git pin:
 
 ```toml
-owner-listener = { git = "https://github.com/pyrlyn/crates", rev = "<commit>" }
+owner-listener = { git = "https://github.com/pyrlyn/rust-crates", rev = "<commit>" }
 ```

@@ -1,6 +1,6 @@
 # config-schema
 
-https://github.com/pyrlyn/crates
+https://github.com/pyrlyn/rust-crates
 
 Schema-checked TOML config helpers: stale-schema check, figment layering with per-key provenance, comment-preserving key edits.
 

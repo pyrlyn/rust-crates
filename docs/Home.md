@@ -26,7 +26,7 @@ Files and paths: [[app-home]], [[atomic-replace]], [[file-backup]], [[fs-kit]],
 [[change-preview]].
 
 Change-scoped checks: [[git-changed-paths]], [[path-gates]], [[cargo-changed-packages]],
-[[scoped-check]], [[workspace-graph]].
+[[scoped-check]], [[workspace-graph]], [[crates-test-support]].
 
 Build and CI tooling: [[target-prune]], [[sccache-r2]], [[abi-drift]],
 [[cargo-profile-check]].

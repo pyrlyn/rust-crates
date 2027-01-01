@@ -5,10 +5,10 @@
 
 use std::fs;
 use std::path::Path;
-use std::process::Command as Std;
 
 use assert_cmd::Command;
 use assert_cmd::cargo::cargo_bin_cmd;
+use crates_test_support::{commit_all, generate_lockfile, git, init_repo, workspace, write};
 use tempfile::TempDir;
 
 const CONFIG: &str = r#"
@@ -35,59 +35,15 @@ paths = ["**/*.txt"]
 run = "echo after"
 "#;
 
-fn git(dir: &Path, args: &[&str]) {
-    let status = Std::new("git")
-        .args(args)
-        .current_dir(dir)
-        .env("GIT_CONFIG_GLOBAL", "/dev/null")
-        .env("GIT_CONFIG_NOSYSTEM", "1")
-        .status()
-        .unwrap();
-    assert!(status.success(), "git {args:?}");
-}
-
-fn write(dir: &Path, path: &str, text: &str) {
-    let full = dir.join(path);
-    fs::create_dir_all(full.parent().unwrap()).unwrap();
-    fs::write(full, text).unwrap();
-}
-
-fn member(dir: &Path, name: &str, dep: Option<&str>) {
-    let deps = dep.map_or(String::new(), |d| {
-        format!("{d} = {{ path = \"../{d}\" }}\n")
-    });
-    let manifest = format!(
-        "[package]\nname = \"{name}\"\nversion = \"0.1.0\"\nedition = \"2021\"\n\n[dependencies]\n{deps}"
-    );
-    write(dir, &format!("{name}/Cargo.toml"), &manifest);
-    write(dir, &format!("{name}/src/lib.rs"), "");
-}
-
 fn fixture(config: &str) -> TempDir {
     let tmp = TempDir::new().unwrap();
     let dir = tmp.path();
-    git(dir, &["init", "-q", "-b", "main"]);
-    git(dir, &["config", "user.name", "t"]);
-    git(dir, &["config", "user.email", "t@example.com"]);
-    write(
-        dir,
-        "Cargo.toml",
-        "[workspace]\nmembers = [\"a\", \"b\", \"c\"]\nresolver = \"2\"\n",
-    );
-    member(dir, "a", Some("b"));
-    member(dir, "b", None);
-    member(dir, "c", None);
-    write(dir, "README.md", "# fixture\n");
+    init_repo(dir);
+    workspace(dir);
     write(dir, "scoped-check.toml", config);
     // The lock file is committed so later `cargo metadata` runs leave the tree clean.
-    let status = Std::new(std::env::var("CARGO").unwrap_or_else(|_| "cargo".into()))
-        .args(["generate-lockfile", "--offline"])
-        .current_dir(dir)
-        .status()
-        .unwrap();
-    assert!(status.success());
-    git(dir, &["add", "-A"]);
-    git(dir, &["commit", "-q", "-m", "base"]);
+    generate_lockfile(dir);
+    commit_all(dir, "base");
     tmp
 }
 
@@ -272,6 +228,7 @@ fn plan_json_has_the_documented_shape() {
             .contains("-p a -p b")
     );
     assert_eq!(json["skipped"], serde_json::json!([]));
+    assert_eq!(json["ignored"], serde_json::json!([]));
 }
 
 #[test]
@@ -295,6 +252,66 @@ fn config_errors_exit_two() {
 }
 
 #[test]
+fn gate_keys_of_a_wrong_type_are_config_errors() {
+    for (config, key) in [
+        ("unmatched = \"some\"\n", "unmatched"),
+        (
+            "[[gate]]\nname = \"x\"\nrun = \"true\"\npaths = \"*\"\n",
+            "sequence",
+        ),
+        (
+            "[[gate]]\nname = \"x\"\nrun = \"true\"\npaths = [\"[a\"]\n",
+            "invalid glob",
+        ),
+        ("[[gate]]\nrun = \"true\"\n", "missing field `name`"),
+    ] {
+        let repo = fixture(config);
+        let assert = tool(repo.path(), &["plan"]).assert().code(2);
+        let err = text(&assert.get_output().stderr);
+        assert!(err.contains(key), "{err}");
+    }
+}
+
+#[test]
+fn a_gate_no_change_can_select_is_reported() {
+    // `path` is a typo for `paths`; `lint` has no paths either, but runs on every change.
+    let config = "base = \"main\"\nunmatched = \"ignore\"\n\
+                  [[gate]]\nname = \"typo\"\npath = [\"**/*.md\"]\nrun = \"echo typo\"\n\
+                  [[gate]]\nname = \"lint\"\nalways = true\nrun = \"echo lint\"\n";
+    let repo = fixture(config);
+    write(repo.path(), "README.md", "# changed\n");
+    for command in ["plan", "run"] {
+        let assert = tool(repo.path(), &[command]).assert().success();
+        let err = text(&assert.get_output().stderr);
+        assert_eq!(
+            err.matches("warning: no change can select").count(),
+            1,
+            "{err}"
+        );
+        assert!(err.contains("gate `typo`"), "{err}");
+    }
+}
+
+#[test]
+fn ignored_paths_are_shown() {
+    let repo = fixture(&format!("unmatched = \"ignore\"\n{CONFIG}"));
+    write(repo.path(), "README.md", "# changed\n");
+    write(repo.path(), "a.bin", "x");
+    write(repo.path(), "b.bin", "x");
+    let out = stdout_of(repo.path(), &["plan"]);
+    assert!(out.contains("ignored a.bin: no gate claims it\n"), "{out}");
+    let out = stdout_of(repo.path(), &["run"]);
+    assert!(
+        out.contains("== ignored, no gate claims them: a.bin, b.bin\n"),
+        "{out}"
+    );
+    let json: serde_json::Value =
+        serde_json::from_str(&stdout_of(repo.path(), &["plan", "--json"])).unwrap();
+    assert_eq!(json["ignored"], serde_json::json!(["a.bin", "b.bin"]));
+    assert_eq!(json["gates"][0]["name"], "docs");
+}
+
+#[test]
 fn shell_braces_stay_literal() {
     let config =
         "[[gate]]\nname = \"x\"\npaths = [\"**/*.md\"]\nrun = \"echo ${HOME:+set} {a,b}\"\n";
@@ -312,8 +329,7 @@ fn config_below_the_repository_top_plans_from_the_top() {
     );
     let repo = fixture(&config);
     write(repo.path(), "ci/scoped-check.toml", &config);
-    git(repo.path(), &["add", "-A"]);
-    git(repo.path(), &["commit", "-q", "-m", "nested config"]);
+    commit_all(repo.path(), "nested config");
     write(repo.path(), "b/src/lib.rs", "// edit\n");
     // From the top with a nested `--config`, and from inside the config's directory.
     for (cwd, arg) in [
@@ -445,8 +461,7 @@ fn unrelated_history_fails_with_exit_3() {
     git(dir, &["checkout", "-q", "--orphan", "island"]);
     git(dir, &["rm", "-rfq", "."]);
     write(dir, "island.txt", "i\n");
-    git(dir, &["add", "-A"]);
-    git(dir, &["commit", "-q", "-m", "island"]);
+    commit_all(dir, "island");
     let config = "[[gate]]\nname = \"x\"\npaths = [\"**\"]\nrun = \"echo x\"\n";
     write(dir, "scoped-check.toml", config);
     let assert = tool(dir, &["run", "--base", "main"]).assert().code(3);
@@ -461,12 +476,10 @@ fn shallow_clone_fails_with_exit_3_and_suggests_fetching_more() {
     let src = repo.path();
     git(src, &["checkout", "-q", "-b", "feature"]);
     write(src, "f.txt", "f\n");
-    git(src, &["add", "-A"]);
-    git(src, &["commit", "-q", "-m", "feature"]);
+    commit_all(src, "feature");
     git(src, &["checkout", "-q", "main"]);
     write(src, "m.txt", "m\n");
-    git(src, &["add", "-A"]);
-    git(src, &["commit", "-q", "-m", "main moves"]);
+    commit_all(src, "main moves");
 
     let clone = TempDir::new().unwrap();
     let url = format!("file://{}", src.display());
@@ -900,8 +913,7 @@ fn cache_is_invalidated_by_a_manifest_change_a_new_cargo_version_and_no_cache() 
             fs::read_to_string(repo.path().join("c/Cargo.toml")).unwrap()
         ),
     );
-    git(repo.path(), &["add", "-A"]);
-    git(repo.path(), &["commit", "-q", "-m", "manifest"]);
+    commit_all(repo.path(), "manifest");
     write(repo.path(), "b/src/lib.rs", "// edit 2\n");
     // Against HEAD the committed manifest edit is not part of the change set.
     assert!(run(&["--base", "HEAD"], None).contains("cache miss"));
@@ -930,7 +942,7 @@ fn an_unwritable_cache_dir_warns_but_the_plan_still_works() {
 fn bench(repo: &Path, args: &[&str]) -> std::process::Output {
     let binary = cargo_bin_cmd!("scoped-check").get_program().to_owned();
     let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("scripts/bench.sh");
-    Std::new("bash")
+    std::process::Command::new("bash")
         .arg(script)
         .args(args)
         .current_dir(repo)

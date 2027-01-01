@@ -29,6 +29,7 @@ Computes the workspace packages a set of changed paths affects, including revers
 ## Behavior and limits
 
 - A change to `Cargo.toml`, `Cargo.lock`, `.cargo/config*`, `rust-toolchain*` or `build.rs` returns `all: true`.
+- A workspace root that cannot be resolved on disk is `Error::Unresolved`, and cargo is not run for a missing one.
 - The metadata cache key hashes `Cargo.lock`, every `Cargo.toml` under the root, `.cargo/config*`, `rust-toolchain*` and `cargo --version`.
 
 ## Dependencies
