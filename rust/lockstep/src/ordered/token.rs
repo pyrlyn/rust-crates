@@ -4,9 +4,10 @@ use std::cell::Cell;
 use std::marker::PhantomData;
 
 use super::level::{Level, Unlocked};
+use crate::sync::per_thread;
 
-thread_local! {
-    static ROOT_TAKEN: Cell<bool> = const { Cell::new(false) };
+per_thread! {
+    static ROOT_TAKEN: Cell<bool> = const { Cell::new(false) }
 }
 
 mod sealed {

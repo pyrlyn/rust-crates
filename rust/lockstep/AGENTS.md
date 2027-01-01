@@ -18,6 +18,7 @@ sources in [docs/research.md](docs/research.md).
   `std` or `parking_lot` lock inside it except as the primitive a wrapper owns.
 - `unsafe_code` is forbidden. Lock-free structures reuse a maintained crate
   rather than unsafe code written here.
+- Take locks and thread-locals from `src/sync.rs`, so that the model tests see them.
 - Prefer a compile-time check; fall back to a debug-build runtime check only
   where the type system cannot express the order, and say why in a comment.
 
@@ -25,6 +26,7 @@ sources in [docs/research.md](docs/research.md).
 
 ```bash
 cargo test -p lockstep
+RUSTFLAGS="--cfg loom" cargo test -p lockstep --test loom --target-dir target/loom
 cargo clippy -p lockstep --all-targets -- -D warnings
 cargo fmt --all -- --check
 ```

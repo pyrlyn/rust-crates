@@ -9,6 +9,7 @@ use super::mutex::OrderedMutex;
 use super::token::{Held, Token};
 use crate::detect::HeldRank;
 use crate::guard::MutexGuard;
+use crate::sync::{self, const_lock_fn};
 
 /// A [`Mutex`](std::sync::Mutex) of level `L` with a rank, for locks whose order depends on data.
 ///
@@ -66,12 +67,14 @@ pub struct RankedMutex<L: Level, T: ?Sized> {
 }
 
 impl<L: Level, T> RankedMutex<L, T> {
-    /// An unlocked mutex holding `value`. Locks that one thread takes together need different
-    /// ranks.
-    pub const fn new(rank: u64, value: T) -> Self {
-        Self {
-            rank,
-            inner: OrderedMutex::new(value),
+    const_lock_fn! {
+        /// An unlocked mutex holding `value`. Locks that one thread takes together need different
+        /// ranks.
+        pub const fn new(rank: u64, value: T) -> Self {
+            Self {
+                rank,
+                inner: OrderedMutex::new(value),
+            }
         }
     }
 
@@ -186,7 +189,7 @@ pub struct RankedMutexGuard<'held, T: ?Sized> {
 }
 
 impl<'held, T: ?Sized> RankedMutexGuard<'held, T> {
-    fn new(guard: std::sync::MutexGuard<'held, T>, rank: HeldRank) -> Self {
+    fn new(guard: sync::MutexGuard<'held, T>, rank: HeldRank) -> Self {
         Self {
             guard: MutexGuard(guard),
             _rank: rank,

@@ -8,16 +8,8 @@ the chosen approach (decisions 1–10): [docs/research.md](docs/research.md). Fi
 
 | # | Status | Priority | Complexity | Readiness | Agent |
 | --- | --- | --- | --- | --- | --- |
-| T7 | todo | P2 | 3 | 0% | |
 | T8 | todo | P2 | 3 | 0% | |
 | T9 | todo | P3 | 2 | 0% | |
-
-### T7. Model and stress tests
-
-Prove the order holds under every interleaving loom explores and under load (decision 9).
-
-Done: loom model tests for the ordered locks and the root-token check behind a `loom` cfg, a
-stress test with many threads, both run in CI.
 
 ### T8. Deadlock scenario tests
 

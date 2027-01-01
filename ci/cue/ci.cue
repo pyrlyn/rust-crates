@@ -115,6 +115,8 @@ _testCommand: """
 	  cargo publish --dry-run -p telemetry-setup --locked
 	  # The workspace run builds default features only; OTLP export is opt-in.
 	  cargo test -p telemetry-setup --features otlp --locked
+	  # Model tests: with `--cfg loom` lockstep uses the locks of loom, so they need their own build.
+	  RUSTFLAGS="--cfg loom" cargo test -p lockstep --test loom --target-dir target/loom --locked
 	  cargo publish --dry-run -p gettext-catalog --locked
 	  cargo publish --dry-run -p text-sanitize --locked
 	  cargo publish --dry-run -p llm-testkit --locked

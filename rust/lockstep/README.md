@@ -117,9 +117,17 @@ on_violation(OnViolation::Log);
 cargo test -p lockstep
 cargo test -p lockstep --release                       # the detector is off
 cargo test -p lockstep --release --features detector   # the detector is on
+RUSTFLAGS="--cfg loom" cargo test -p lockstep --test loom --target-dir target/loom
 ```
 
-Planned: loom model tests and stress tests (see `plan.md`).
+The last command runs the model tests. [loom](https://docs.rs/loom) runs each of
+them in every order in which two threads can interleave, and fails when they
+wait for each other. They cover the ordered locks, the detector and the root
+token, not the lock-free types, whose code is in `sdd`. `tests/stress.rs` runs 16
+threads on the real locks.
+
+Do not build your own program with `--cfg loom` unless it is a loom model: the
+locks of lockstep then work inside a model only.
 
 ## Limitations
 

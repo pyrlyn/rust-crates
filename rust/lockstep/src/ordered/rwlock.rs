@@ -2,13 +2,16 @@
 
 use std::fmt;
 use std::marker::PhantomData;
-use std::sync::{LockResult, PoisonError, RwLock};
+use std::sync::{LockResult, PoisonError};
 
 use super::level::{After, Level};
 use super::token::{Held, Token};
 use crate::guard::{RwLockReadGuard, RwLockWriteGuard};
+#[cfg(loom)]
+use crate::sync::Poison as _;
+use crate::sync::{const_lock_fn, RwLock};
 
-/// A [`RwLock`] of level `L`.
+/// A [`RwLock`](std::sync::RwLock) of level `L`.
 ///
 /// Reading and writing follow the same order. A reader therefore cannot become a writer, or read
 /// a second time, while it holds its guard, which are the two ways a thread can wait for itself:
@@ -29,11 +32,13 @@ pub struct OrderedRwLock<L: Level, T: ?Sized> {
 }
 
 impl<L: Level, T> OrderedRwLock<L, T> {
-    /// An unlocked lock holding `value`.
-    pub const fn new(value: T) -> Self {
-        Self {
-            level: PhantomData,
-            inner: RwLock::new(value),
+    const_lock_fn! {
+        /// An unlocked lock holding `value`.
+        pub const fn new(value: T) -> Self {
+            Self {
+                level: PhantomData,
+                inner: RwLock::new(value),
+            }
         }
     }
 
