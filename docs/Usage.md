@@ -23,7 +23,7 @@ A crate that says `publish = false`, or that has not been released yet, is taken
 revision or by path. The `owner-listener` README gives the git form:
 
 ```toml
-owner-listener = { git = "https://github.com/pyrlyn/crates", rev = "<commit>" }
+owner-listener = { git = "https://github.com/pyrlyn/rust-crates", rev = "<commit>" }
 ```
 
 Which crates are releasable and which have release tags is listed in [[Overview#Current state]]

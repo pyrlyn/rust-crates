@@ -1,6 +1,6 @@
 # crates
 
-<https://github.com/pyrlyn/crates>
+<https://github.com/pyrlyn/rust-crates>
 
 Cargo workspace of five small published crates shared by ketch and rtok — git-changed-paths, path-gates, cargo-changed-packages, scoped-check, file-backup — released via release-plz.
 
@@ -12,7 +12,7 @@ Cargo workspace of five small published crates shared by ketch and rtok — git-
 | T7 | todo | P3 | 2 | 0% | |
 | T8 | todo | P3 | 1 | 0% | |
 | T9 | todo | P3 | 2 | 0% | |
-| T10 | todo | P2 | 1 | 0% | |
+| T10 | in progress | P2 | 1 | 60% | Claude |
 | T13 | in progress | P1 | 2 | 90% | Claude / opus-5.5 |
 | T20.2 | done | P1 | 3 | 100% | |
 | T20.3 | todo | P2 | 4 | 0% | |
@@ -60,7 +60,9 @@ A `[[gate]]` with `run` but no `paths`/`always` is silently unselectable (`rust/
 
 ### T10. Fix crate metadata: license mix and repository URL drift
 
-Workspace `Cargo.toml` sets `license = "GPL-3.0-or-later"` (inherited only by file-backup) while the other four crates hardcode `MIT`; every `repository` field, README badges, and the release-plz postprocessor say `pyrlyn/crates` while origin is `pyrlyn/crates`. Done means: one license everywhere (intentionally chosen) and URLs match the canonical remote.
+Done: every `repository` field, the README badges, the links in the documents and the release-plz postprocessor name `pyrlyn/rust-crates`; `wasm-plugin-host` says `publish = false`, because its name belongs to another project on crates.io.
+
+Left: the license of each crate is a recorded choice. Today the workspace default is `GPL-3.0-or-later` and crates set their own (`MIT`, `MIT OR Apache-2.0`, `Apache-2.0`, `MIT AND MPL-2.0`, `GPL-3.0-or-later OR LicenseRef-Royalty-Free`); the owner decides which of them stay.
 
 ### T20.2. wasm-plugin-host: package layout
 

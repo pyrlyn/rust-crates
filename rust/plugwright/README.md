@@ -36,7 +36,7 @@ Research and sources: [research.md](research.md). Tools and crates: [toolchain.m
 
 ## Quick start
 
-Requires rustup (the root `rust-toolchain.toml` of `pyrlyn/crates` pins Rust; add `wasm32-unknown-unknown`),
+Requires rustup (the root `rust-toolchain.toml` of `pyrlyn/rust-crates` pins Rust; add `wasm32-unknown-unknown`),
 [mise](https://mise.jdx.dev) for the tasks below, `git` and a C compiler driver (`cc`) for
 relinking static libraries.
 

@@ -47,8 +47,8 @@ What exists today, at the commit these notes describe:
   `operation-icons`, `sccache-r2`, `shell-completions`, `sqlite-change-feed`,
   `telemetry-setup`.
 - These crates say `publish = false` and are consumed by path or by git revision: `lockstep`,
-  `owner-listener`, `rgba-png`, `workspace-graph`, `plugwright-wasmer` and the plugwright
-  examples.
+  `owner-listener`, `rgba-png`, `wasm-plugin-host`, `workspace-graph`, `plugwright-wasmer` and the
+  plugwright examples.
 - [[lockstep]] is a skeleton with no implementation.
 - The default license is `GPL-3.0-or-later` (`[workspace.package]`). Several crates set their
   own: `MIT`, `MIT OR Apache-2.0`, `Apache-2.0`, `MIT AND MPL-2.0`, or
@@ -76,10 +76,6 @@ Planned work, as recorded in the plan files:
 
 No crate in this workspace depends on code from another pyrlyn repository: the dependency
 direction is from the applications to these crates.
-
-> [!note]
-> The `repository` field of every `Cargo.toml`, the README badges and several documents name
-> `https://github.com/pyrlyn/crates`. The GitHub repository is `pyrlyn/rust-crates`.
 
 ## Where to go next
 
