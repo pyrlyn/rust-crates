@@ -48,7 +48,6 @@ workflows: release: {
 				changelog: "${{ steps.decide.outputs.changelog }}"
 				tag:       "${{ steps.decide.outputs.tag }}"
 				publish:   "${{ steps.decide.outputs.publish }}"
-				ref:       "${{ steps.decide.outputs.ref }}"
 			}
 			steps: [{
 				uses: shared.#Actions.checkout.ref
@@ -81,7 +80,6 @@ workflows: release: {
 					  echo "version=$version"
 					  echo "changelog=$changelog"
 					  echo "tag=$TAG"
-					  echo "ref=$ref"
 					  echo "publish=true"
 					} >> "$GITHUB_OUTPUT"
 
@@ -102,10 +100,7 @@ workflows: release: {
 			steps: [
 				{
 					uses: shared.#Actions.checkout.ref
-					with: {
-						ref:                   "${{ needs.version.outputs.ref }}"
-						"persist-credentials": false
-					}
+					with: "persist-credentials": false
 				},
 				shared.#MiseInstall & {with: {install_args: "rust", cache: false}},
 				{
@@ -134,10 +129,7 @@ workflows: release: {
 			"runs-on": "ubuntu-latest"
 			steps: [{
 				uses: shared.#Actions.checkout.ref
-				with: {
-					ref:                   "${{ needs.version.outputs.ref }}"
-					"persist-credentials": false
-				}
+				with: "persist-credentials": false
 			}, {
 				uses: shared.#Actions.rustCache.ref
 			}, {
@@ -179,10 +171,7 @@ workflows: release: {
 			permissions: contents: "write"
 			steps: [{
 				uses: shared.#Actions.checkout.ref
-				with: {
-					ref:                   "${{ needs.version.outputs.ref }}"
-					"persist-credentials": false
-				}
+				with: "persist-credentials": false
 			}, {
 				name: "Publish release"
 				env: {
