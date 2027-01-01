@@ -33,10 +33,12 @@ paths = ["**/*.md"]
 run = "just docs-check"
 ```
 
-`paths`, `always` and `unmatched` are read by [`path-gates`](../path-gates). `run` is
+`paths`, `always` and `unmatched` are the keys of [`path-gates`](../path-gates). With
+`unmatched = "ignore"` a path no gate claims is dropped, and `plan` and `run` show it. `run` is
 executed with `sh -c` (`cmd /C` on Windows) from the repository top level. A gate
 without `run`, or a `run` with an unknown `{placeholder}`, is a config error (exit 2).
-Only `{identifier}` is a placeholder; `${VAR}`, `awk '{print}'` and `{a,b}` stay literal.
+A gate without `paths` and `always = true` (often a misspelt key) is a warning on stderr: no
+change can select it. Only `{identifier}` is a placeholder; `${VAR}`, `awk '{print}'` and `{a,b}` stay literal.
 
 | Placeholder | Scoped value | `--all` or `all: true` |
 | --- | --- | --- |
@@ -133,10 +135,12 @@ gate is reported, not fatal to the script. `SCOPED_CHECK` names the binary if it
   "nothing_changed": false,
   "gates": [{ "name": "test", "command": "cargo nextest run -p a -p b ...", "why": "scoped" }],
   "skipped": [{ "name": "docs", "reason": "nothing it covers changed" }],
+  "ignored": [],
   "error": null
 }
 ```
 
-`merge_base` and `changed` are `null` when the change set could not be computed. `error` is
+`merge_base` and `changed` are `null` when the change set could not be computed. `ignored` lists
+the changed paths that `unmatched = "ignore"` dropped. `error` is
 the planning error, else `null`; with an error `plan --json` still prints the document, then
 exits 3 (without `--fallback-all` `gates` is empty).

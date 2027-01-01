@@ -1,30 +1,31 @@
-//! `scoped-check.toml`: this tool's own keys, parsed once, next to the gate rules that
-//! `path-gates` compiles from the same text.
+//! `scoped-check.toml`: this tool's own keys and the gate rules that `path-gates` compiles, parsed
+//! together, once.
 
 use std::path::{Component, Path, PathBuf};
-use std::process::Command;
 
 use anyhow::{Context, Result, bail};
-use path_gates::Rules;
+use path_gates::{GateSpec, Rules, Unmatched};
 use serde::Deserialize;
 
 /// Base ref used when neither `--base` nor the config names one.
 pub const DEFAULT_BASE: &str = "origin/main";
 
-// Unknown keys stay allowed: `paths`, `always` and `unmatched` belong to `path-gates`, which
-// reads the same text.
+// Unknown keys are ignored, as `path-gates` does.
 #[derive(Deserialize)]
 struct Raw {
     base: Option<String>,
     workspace: Option<PathBuf>,
     fallback: Option<String>,
     #[serde(default)]
+    unmatched: Unmatched,
+    #[serde(default)]
     gate: Vec<RawGate>,
 }
 
 #[derive(Deserialize)]
 struct RawGate {
-    name: String,
+    #[serde(flatten)]
+    spec: GateSpec,
     run: Option<String>,
 }
 
@@ -82,7 +83,7 @@ impl Config {
         // `git-changed-paths` reports paths relative to the repository top, so a config kept
         // below it must still plan from the top. Outside git the config's directory stays;
         // planning then fails there with exit 3.
-        if let Some(top) = toplevel(&cfg.dir) {
+        if let Ok(top) = git_changed_paths::toplevel(&cfg.dir) {
             cfg.dir = top;
         }
         Ok(cfg)
@@ -90,18 +91,20 @@ impl Config {
 
     fn parse(text: &str, path: &Path) -> Result<Self> {
         let raw: Raw = toml::from_str(text)?;
-        let rules = Rules::from_toml(text)?;
         let mut gates = Vec::new();
-        for gate in raw.gate {
-            let Some(run) = gate.run else {
-                bail!("gate `{}` has no `run`", gate.name);
+        let mut specs = Vec::new();
+        for RawGate { spec, run } in raw.gate {
+            let Some(run) = run else {
+                bail!("gate `{}` has no `run`", spec.name);
             };
-            let run = parse_template(&run).with_context(|| format!("gate `{}`", gate.name))?;
+            let run = parse_template(&run).with_context(|| format!("gate `{}`", spec.name))?;
             gates.push(Gate {
-                name: gate.name,
+                name: spec.name.clone(),
                 run,
             });
+            specs.push(spec);
         }
+        let rules = Rules::new(specs, raw.unmatched)?;
         // `.` components are dropped so the empty path means "the repository top" and
         // `strip_prefix` works on it.
         let mut workspace = PathBuf::new();
@@ -130,18 +133,6 @@ impl Config {
             gates,
         })
     }
-}
-
-/// Git top level of the repository holding `dir`; `None` outside git or without git.
-pub fn toplevel(dir: &Path) -> Option<PathBuf> {
-    Command::new("git")
-        .args(["rev-parse", "--show-toplevel"])
-        .current_dir(dir)
-        .output()
-        .ok()
-        .filter(|o| o.status.success())
-        .and_then(|o| String::from_utf8(o.stdout).ok())
-        .map(|s| PathBuf::from(s.trim_end_matches('\n')))
 }
 
 // Only `{identifier}` is a placeholder. Other braces (`awk '{print $1}'`, `{a,b}`) and

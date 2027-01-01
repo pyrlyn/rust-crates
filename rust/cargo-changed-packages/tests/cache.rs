@@ -12,13 +12,8 @@ use std::thread;
 use std::time::Duration;
 
 use cargo_changed_packages::{CacheStatus, Error, Resolver};
+use crates_test_support::{generate_lockfile, manifest, workspace, write};
 use tempfile::TempDir;
-
-fn write(root: &Path, rel: &str, content: &str) {
-    let path = root.join(rel);
-    fs::create_dir_all(path.parent().unwrap()).unwrap();
-    fs::write(path, content).unwrap();
-}
 
 /// Every shim starts with this line, so `write_shim` can run it without side effects.
 const PROBE: &str = "[ -n \"$SHIM_PROBE\" ] && exit 0\n";
@@ -47,12 +42,6 @@ fn write_shim(path: &Path, body: &str) {
     panic!("{} stayed busy", path.display());
 }
 
-fn manifest(name: &str, deps: &str) -> String {
-    format!(
-        "[package]\nname = \"{name}\"\nversion = \"0.1.0\"\nedition = \"2021\"\n\n[dependencies]\n{deps}"
-    )
-}
-
 /// A workspace in `ws/`: `a` depends on `b`; `c` is unrelated; `a` also depends on `ext`,
 /// a path package outside the workspace root. The lock file exists.
 struct Fixture {
@@ -66,26 +55,13 @@ impl Fixture {
     fn new() -> Self {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path();
-        write(
-            root,
-            "ws/Cargo.toml",
-            "[workspace]\nmembers = [\"a\", \"b\", \"c\"]\nresolver = \"2\"\n",
-        );
+        workspace(&root.join("ws"));
         let deps = "b = { path = \"../b\" }\next = { path = \"../../ext\" }\n";
         write(root, "ws/a/Cargo.toml", &manifest("a", deps));
-        write(root, "ws/b/Cargo.toml", &manifest("b", ""));
-        write(root, "ws/c/Cargo.toml", &manifest("c", ""));
         write(root, "ext/Cargo.toml", &manifest("ext", ""));
-        for src in ["ws/a", "ws/b", "ws/c", "ext"] {
-            write(root, &format!("{src}/src/lib.rs"), "");
-        }
+        write(root, "ext/src/lib.rs", "");
+        generate_lockfile(&root.join("ws"));
         let real = std::env::var("CARGO").unwrap_or_else(|_| "cargo".into());
-        let status = Command::new(&real)
-            .args(["generate-lockfile", "--offline"])
-            .current_dir(root.join("ws"))
-            .status()
-            .unwrap();
-        assert!(status.success());
         let log = root.join("cargo.log");
         let shim = root.join("cargo-shim");
         // CARGO_SHIM_VERSION fakes a different cargo version; CARGO_SHIM_FAIL breaks metadata.
@@ -385,4 +361,24 @@ fn a_missing_cargo_executable_is_an_error() {
         .affected(&[PathBuf::from("b/src/lib.rs")])
         .unwrap_err();
     assert!(matches!(err, Error::Cargo(_)), "{err:?}");
+}
+
+#[test]
+fn two_failed_root_lookups_are_not_the_same_root() {
+    let fx = Fixture::new();
+    // The workspace disappears while cargo runs, so neither root can be looked up afterwards.
+    let vanishing = fx.dir.path().join("cargo-vanishing");
+    write_shim(
+        &vanishing,
+        &format!(
+            "out=$('{}' \"$@\") && mv '{root}' '{root}-gone' && printf '%s' \"$out\"\n",
+            fx.shim.display(),
+            root = fx.root().display()
+        ),
+    );
+    let resolver = Resolver::new(&fx.root()).cargo(&vanishing);
+    let err = resolver
+        .affected(&[PathBuf::from("b/src/lib.rs")])
+        .unwrap_err();
+    assert!(matches!(err, Error::Unresolved { .. }), "{err:?}");
 }
