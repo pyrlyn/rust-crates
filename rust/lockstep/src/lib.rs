@@ -13,7 +13,8 @@
 //!
 //! The guarantee holds only if **all** locking goes through this crate. A
 //! single `std::sync::Mutex` or `parking_lot` lock taken outside it is
-//! invisible to the order, and the order can break.
+//! invisible to the order, and the order can break. The clippy config in `clippy/`
+//! rejects such locks; the README says how to enable it.
 //!
 //! What is left to do is in `plan.md`.
 

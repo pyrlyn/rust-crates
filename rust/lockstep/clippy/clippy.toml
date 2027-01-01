@@ -1,0 +1,13 @@
+# Rejects the locks that lockstep cannot see. One lock taken outside the order can break it.
+#
+# Copy this file to the root of your workspace as `clippy.toml`, or add the list to the one that is
+# there, because clippy reads one file only. It skips entries of crates that you do not use.
+
+disallowed-types = [
+    { path = "std::sync::Mutex", reason = "use `lockstep::ordered::OrderedMutex`, which has a place in the lock order" },
+    { path = "std::sync::RwLock", reason = "use `lockstep::ordered::OrderedRwLock`, which has a place in the lock order" },
+    { path = "parking_lot::Mutex", reason = "use `lockstep::ordered::OrderedMutex`, which has a place in the lock order" },
+    { path = "parking_lot::FairMutex", reason = "use `lockstep::ordered::OrderedMutex`, which has a place in the lock order" },
+    { path = "parking_lot::ReentrantMutex", reason = "it has no place in the lock order, and lockstep has no lock that a thread can take twice" },
+    { path = "parking_lot::RwLock", reason = "use `lockstep::ordered::OrderedRwLock`, which has a place in the lock order" },
+]

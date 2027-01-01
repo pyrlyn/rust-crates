@@ -30,6 +30,7 @@ Locks that cannot deadlock, by one global acquisition order or lock-free structu
 ## Behavior and limits
 
 - Taking a lock out of order does not compile. A second root token in one thread is refused at run time.
+- Locks of `std` and `parking_lot` are outside the order. The clippy config in [`clippy/`](../../rust/lockstep/clippy) rejects them in code that enables it.
 - A release build without the `detector` feature does not check ranks.
 - No `Condvar` and no `async`: see the limitations in the crate README.
 - The research behind the design is [[rust/lockstep/docs/research|lockstep research]].
@@ -39,12 +40,12 @@ Locks that cannot deadlock, by one global acquisition order or lock-free structu
 
 - Workspace crates it depends on: none.
 - Workspace crates that depend on it: none.
-- Third-party crates: `sdd`.
+- Third-party crates: `sdd`; `parking_lot` in tests only.
 
 ## Source and tests
 
 - [`src/`](../../rust/lockstep/src): `detect.rs`, `guard.rs`, `lib.rs`, `lockfree`, `ordered`, `testing`.
-- [`tests/ordered.rs`](../../rust/lockstep/tests/ordered.rs), [`tests/detect.rs`](../../rust/lockstep/tests/detect.rs) and [`tests/lockfree.rs`](../../rust/lockstep/tests/lockfree.rs); the `compile_fail` examples are in the docs of `src/ordered`.
+- [`tests/ordered.rs`](../../rust/lockstep/tests/ordered.rs), [`tests/detect.rs`](../../rust/lockstep/tests/detect.rs), [`tests/lockfree.rs`](../../rust/lockstep/tests/lockfree.rs) and [`tests/outside_locks.rs`](../../rust/lockstep/tests/outside_locks.rs), which runs clippy; the `compile_fail` examples are in the docs of `src/ordered`.
 - Crate README: [`rust/lockstep/README.md`](../../rust/lockstep/README.md).
 
 Back to [[Modules]].
