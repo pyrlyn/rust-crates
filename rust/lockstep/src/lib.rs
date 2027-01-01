@@ -5,8 +5,8 @@
 //! - **One global lock order.** Every lock has a level. A thread may only
 //!   acquire a lock whose level is above every level it already holds. With
 //!   a single order no cycle of waiting threads can form. The order is
-//!   checked at compile time where the type system allows it and at run time
-//!   in debug builds.
+//!   checked at compile time by [`ordered`]. Ranks known only at run time are
+//!   planned for [`detect`].
 //! - **Lock-free structures.** Where a lock is not needed at all, a
 //!   lock-free queue or stack removes the problem entirely.
 //!
@@ -15,7 +15,8 @@
 //! invisible to the order, and the order can break. See [`detect`] for how
 //! such locks are meant to be found.
 //!
-//! Status: skeleton. Modules hold only their intended design; see `plan.md`.
+//! Status: the ordered locks in [`ordered`] work. [`detect`] and [`lockfree`] hold only their
+//! intended design; see `plan.md`.
 
 pub mod detect;
 pub mod guard;
@@ -24,3 +25,8 @@ pub mod ordered;
 
 #[cfg(test)]
 mod testing;
+
+/// Runs the example of the README.
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+struct Readme;

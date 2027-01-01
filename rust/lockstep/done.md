@@ -13,3 +13,19 @@ queue and stack; loom for model tests; async out of scope. A probe on rustc 1.99
 generic levels fail only at `cargo build`, not `cargo check`, which ruled them out. Cards T2–T9
 and the module docs were updated to match. Checked with `cargo test -p lockstep`, clippy with
 `-D warnings` and `cargo fmt --check`.
+
+### T2. Lock levels and an acquisition API with a global order
+
+`levels!` turns one ordered list into marker types and implements `After` for every pair.
+`RootToken::take` gives one root token per thread and `None` while it lives; locking takes
+`&mut` of a token and returns a `Token` of the lock's level, only when that level is after the
+token's. Neither token is `Send`. Locking out of order is an error of `cargo check`, shown by
+`compile_fail` examples in the docs of `ordered`.
+
+### T3. Mutex and RwLock wrappers with order checking
+
+`OrderedMutex` and `OrderedRwLock` over the `std` locks, and `MutexGroup`, which takes several
+mutexes of one level in address order and refuses a lock listed twice. Poisoning behaves as in
+`std`. The guards are our own types, because `Condvar` takes a lock again when it wakes, and a
+`std` guard would let it do so out of order. Tests in `tests/ordered.rs` cover nesting, guard
+drop order, poisoning and the group.
