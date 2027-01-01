@@ -17,6 +17,7 @@ Small, focused Rust crates shared by the creator's projects (`ketch`, `rtok`, `s
 | [`operation-icons`](rust/operation-icons) | Emoji icons for the verb of a status line and the fixed-width gutter they sit in |
 | [`owner-listener`](rust/owner-listener) | Owner-only Unix socket and Windows named pipe for a local gRPC agent, with tonic `Connected` peer info and login-service install (not published) |
 | [`config-schema`](rust/config-schema) | Schema-checked TOML config: stale JSON Schema check, figment layering with per-key provenance, comment-preserving key edits (not published yet) |
+| [`crates-test-support`](rust/crates-test-support) | Throwaway git repositories and cargo workspaces for the tests of the change-scoped check crates (not published) |
 | [`d2-render`](rust/d2-render) | Render D2 diagrams to SVG/PNG in pure Rust, with an optional d2 CLI backend, structured diagnostics and freshness checks |
 | [`fs-kit`](rust/fs-kit) | One entry point for file and directory work: `\\?\`-free paths, atomic writes, tree usage, copy and removal, backups |
 | [`file-backup`](rust/file-backup) | Copy a file to `<name>.bak-<unix-seconds>` beside it before replacing it |

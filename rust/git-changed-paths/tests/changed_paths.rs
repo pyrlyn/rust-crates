@@ -3,47 +3,16 @@
 use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
+use crates_test_support::{commit_all, git, init_repo, write};
 use git_changed_paths::{Error, changed_paths, toplevel};
 use tempfile::TempDir;
-
-fn git(dir: &Path, args: &[&str]) -> String {
-    let out = Command::new("git")
-        .arg("-C")
-        .arg(dir)
-        .args(args)
-        .env("GIT_CONFIG_GLOBAL", "/dev/null")
-        .env("GIT_CONFIG_NOSYSTEM", "1")
-        .output()
-        .expect("git runs");
-    assert!(
-        out.status.success(),
-        "git {args:?}: {}",
-        String::from_utf8_lossy(&out.stderr)
-    );
-    String::from_utf8(out.stdout).unwrap().trim().to_owned()
-}
-
-fn write(dir: &Path, rel: &str, body: &str) {
-    let path = dir.join(rel);
-    fs::create_dir_all(path.parent().unwrap()).unwrap();
-    fs::write(path, body).unwrap();
-}
-
-fn commit_all(dir: &Path, message: &str) {
-    git(dir, &["add", "-A"]);
-    git(dir, &["commit", "-q", "-m", message]);
-}
 
 /// `main` holds a.txt, b.txt, sub/c.txt and a .gitignore; the repo sits on `feature`.
 fn repo() -> TempDir {
     let tmp = tempfile::tempdir().unwrap();
     let dir = tmp.path();
-    git(dir, &["init", "-q", "-b", "main"]);
-    git(dir, &["config", "user.name", "Test"]);
-    git(dir, &["config", "user.email", "test@example.com"]);
-    git(dir, &["config", "commit.gpgsign", "false"]);
+    init_repo(dir);
     write(dir, "a.txt", "a\n");
     write(dir, "b.txt", "b\n");
     write(dir, "sub/c.txt", "c\n");
@@ -176,6 +145,21 @@ fn directory_outside_a_repository_is_an_error() {
 }
 
 #[test]
+fn a_missing_directory_and_a_file_are_not_called_a_missing_repository() {
+    let tmp = repo();
+    for path in ["no/such/dir", "a.txt"] {
+        let path = tmp.path().join(path);
+        let err = changed_paths(&path, "main").unwrap_err();
+        assert!(
+            matches!(err, Error::Directory { path: ref p, .. } if *p == path),
+            "{err:?}"
+        );
+        let text = err.to_string();
+        assert!(text.starts_with("cannot open directory"), "{text}");
+    }
+}
+
+#[test]
 fn unrelated_history_has_no_merge_base() {
     let tmp = repo();
     let dir = tmp.path();
@@ -237,4 +221,15 @@ fn toplevel_from_a_subdirectory_is_the_work_tree() {
         top.canonicalize().unwrap(),
         tmp.path().canonicalize().unwrap()
     );
+}
+
+/// Windows drops trailing spaces from names.
+#[cfg(unix)]
+#[test]
+fn toplevel_keeps_a_space_at_the_end_of_the_name() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path().join("repo ");
+    fs::create_dir(&dir).unwrap();
+    init_repo(&dir);
+    assert!(toplevel(&dir).unwrap().is_dir());
 }

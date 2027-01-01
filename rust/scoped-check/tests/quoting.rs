@@ -4,10 +4,10 @@
 
 use std::fs;
 use std::path::Path;
-use std::process::Command as Std;
 
 use assert_cmd::Command;
 use assert_cmd::cargo::cargo_bin_cmd;
+use crates_test_support::{commit_all, git, init_repo, write};
 use tempfile::TempDir;
 
 const CONFIG: &str = r#"
@@ -27,28 +27,13 @@ const NAMES: [&str; 3] = [
     "docs/it's (x) ^ y; z!.md",
 ];
 
-fn git(dir: &Path, args: &[&str]) -> String {
-    let out = Std::new("git")
-        .args(args)
-        .current_dir(dir)
-        .env("GIT_CONFIG_GLOBAL", "/dev/null")
-        .env("GIT_CONFIG_NOSYSTEM", "1")
-        .output()
-        .unwrap();
-    assert!(out.status.success(), "git {args:?}");
-    String::from_utf8(out.stdout).unwrap()
-}
-
 /// A committed config and an empty `docs/`, so every file written there is a change.
 fn fixture() -> TempDir {
     let tmp = TempDir::new().unwrap();
     let dir = tmp.path();
-    git(dir, &["init", "-q", "-b", "main"]);
-    git(dir, &["config", "user.name", "t"]);
-    git(dir, &["config", "user.email", "t@example.com"]);
-    fs::write(dir.join("scoped-check.toml"), CONFIG).unwrap();
-    git(dir, &["add", "-A"]);
-    git(dir, &["commit", "-q", "-m", "base"]);
+    init_repo(dir);
+    write(dir, "scoped-check.toml", CONFIG);
+    commit_all(dir, "base");
     fs::create_dir(dir.join("docs")).unwrap();
     tmp
 }
@@ -78,7 +63,7 @@ fn changed_paths_with_shell_metacharacters_stay_whole_arguments() {
     for name in NAMES {
         let hash = git(dir, &["hash-object", name]);
         assert!(
-            lines.contains(&hash.trim()),
+            lines.contains(&hash.as_str()),
             "{name} did not arrive whole: {out}"
         );
     }

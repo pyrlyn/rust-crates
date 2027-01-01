@@ -1,35 +1,13 @@
-use std::fs;
 use std::path::{Path, PathBuf};
 
 use cargo_changed_packages::{Affected, Error, affected};
+use crates_test_support::workspace;
 use tempfile::TempDir;
-
-fn write(root: &Path, rel: &str, content: &str) {
-    let path = root.join(rel);
-    fs::create_dir_all(path.parent().unwrap()).unwrap();
-    fs::write(path, content).unwrap();
-}
 
 /// `a` depends on `b`; `c` is unrelated.
 fn fixture() -> TempDir {
     let dir = tempfile::tempdir().unwrap();
-    let root = dir.path();
-    write(
-        root,
-        "Cargo.toml",
-        "[workspace]\nmembers = [\"a\", \"b\", \"c\"]\nresolver = \"2\"\n",
-    );
-    for (name, deps) in [("a", "b = { path = \"../b\" }\n"), ("b", ""), ("c", "")] {
-        write(
-            root,
-            &format!("{name}/Cargo.toml"),
-            &format!(
-                "[package]\nname = \"{name}\"\nversion = \"0.1.0\"\nedition = \"2021\"\n\n[dependencies]\n{deps}"
-            ),
-        );
-        write(root, &format!("{name}/src/lib.rs"), "");
-    }
-    write(root, "README.md", "docs\n");
+    workspace(dir.path());
     dir
 }
 
@@ -135,6 +113,18 @@ fn root_that_is_not_the_workspace_root_is_an_error() {
     let dir = fixture();
     let err = affected(&dir.path().join("b"), &[PathBuf::from("src/lib.rs")]).unwrap_err();
     assert!(matches!(err, Error::NotWorkspaceRoot { .. }), "{err}");
+}
+
+#[test]
+fn a_missing_root_has_its_own_error() {
+    let dir = tempfile::tempdir().unwrap();
+    let missing = dir.path().join("gone");
+    let err = affected(&missing, &[PathBuf::from("x.rs")]).unwrap_err();
+    assert!(
+        matches!(err, Error::Unresolved { ref path, .. } if *path == missing),
+        "{err:?}"
+    );
+    assert!(err.to_string().contains("cannot resolve"), "{err}");
 }
 
 #[test]

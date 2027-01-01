@@ -94,6 +94,12 @@ fn run(cli: Cli) -> Result<ExitCode> {
         Cmd::Run { common, keep_going } => (common, false, keep_going, true),
     };
     let cfg = Config::load(&common.config.unwrap_or_else(default_config))?;
+    for name in cfg.rules.unselectable() {
+        eprintln!(
+            "scoped-check: warning: no change can select gate `{name}`: it has neither `paths` \
+             nor `always = true`"
+        );
+    }
     let base = common
         .base
         .or_else(|| cfg.base.clone())
@@ -192,7 +198,7 @@ fn append_line(file: &Path, line: &str) {
 fn default_config() -> PathBuf {
     // Outside git the current directory is the best guess; a missing config is then a
     // config error (exit 2), and with a config, planning fails with exit 3.
-    config::toplevel(Path::new("."))
+    git_changed_paths::toplevel(Path::new("."))
         .unwrap_or_default()
         .join("scoped-check.toml")
 }
@@ -213,11 +219,20 @@ fn print_plan(plan: &Plan) {
     for skip in &plan.skipped {
         println!("skip {}: {}", skip.name, skip.reason);
     }
+    for path in &plan.ignored {
+        println!("ignored {path}: no gate claims it");
+    }
 }
 
 fn execute_plan(cfg: &Config, plan: &Plan, keep_going: bool) -> ExitCode {
     for skip in &plan.skipped {
         println!("== {}: skipped, {}", skip.name, skip.reason);
+    }
+    if !plan.ignored.is_empty() {
+        println!(
+            "== ignored, no gate claims them: {}",
+            plan.ignored.join(", ")
+        );
     }
     let mut first_failure = None;
     let mut failed = Vec::new();

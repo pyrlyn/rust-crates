@@ -26,6 +26,14 @@ pub enum Error {
     /// `git` was found but could not be started.
     #[error("failed to run git")]
     Spawn(#[source] io::Error),
+    /// The given directory does not exist, is not a directory or cannot be read.
+    #[error("cannot open directory {path}: {source}")]
+    Directory {
+        /// Directory that was requested.
+        path: PathBuf,
+        /// Why it cannot be opened.
+        source: io::Error,
+    },
     /// The given directory is not inside a git work tree.
     #[error("not a git repository: {path}: {stderr}")]
     NotARepository {
@@ -74,21 +82,27 @@ pub struct ChangedPaths {
 
 /// Absolute path of the work tree that contains `repo`.
 ///
-/// `repo` may be any directory inside the work tree. The path is trimmed so a
-/// Windows git that prints `\r\n` still yields a usable directory.
+/// `repo` may be any directory inside the work tree. Only the line ending is cut off, `\r\n`
+/// included (some Windows builds of git print it), so a name that ends in a space stays usable.
 ///
 /// # Errors
 ///
+/// [`Error::Directory`] when `repo` is not a readable directory;
 /// [`Error::NotARepository`] when `repo` is not inside a work tree;
 /// [`Error::GitMissing`] / [`Error::Spawn`] when git cannot be started.
 pub fn toplevel(repo: &Path) -> Result<PathBuf, Error> {
     let text = run(repo, &["rev-parse", "--show-toplevel"], |out, _| {
-        Error::NotARepository {
-            path: repo.to_path_buf(),
-            stderr: stderr_text(out),
+        // git fails the same way on a directory it cannot enter, so ask the file system which it is.
+        let path = repo.to_path_buf();
+        match repo.read_dir() {
+            Err(source) => Error::Directory { path, source },
+            Ok(_) => Error::NotARepository {
+                path,
+                stderr: stderr_text(out),
+            },
         }
     })?;
-    Ok(PathBuf::from(text.trim()))
+    Ok(PathBuf::from(text.trim_end_matches(['\r', '\n'])))
 }
 
 /// Paths changed in the work tree of `repo` relative to `base`.
@@ -99,8 +113,8 @@ pub fn toplevel(repo: &Path) -> Result<PathBuf, Error> {
 ///
 /// # Errors
 ///
-/// See [`Error`]: git missing, `repo` not a work tree, unknown `base`, no common history,
-/// or output that is not UTF-8.
+/// See [`Error`]: git missing, `repo` not a directory or not a work tree, unknown `base`, no
+/// common history, or output that is not UTF-8.
 pub fn changed_paths(repo: &Path, base: &str) -> Result<ChangedPaths, Error> {
     let top = toplevel(repo)?;
 
