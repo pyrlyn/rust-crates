@@ -7,7 +7,7 @@ tags:
 
 # lockstep
 
-Locks that cannot deadlock, by one global acquisition order or lock-free structures. The ordered locks and the lock-free types work; the run-time detector holds only its intended design.
+Locks that cannot deadlock, by one global acquisition order or lock-free structures. The ordered locks, the run-time detector for ranks and the lock-free types work.
 
 | | |
 | --- | --- |
@@ -22,14 +22,15 @@ Locks that cannot deadlock, by one global acquisition order or lock-free structu
 ## Entry points
 
 - `levels!` declares the lock levels from one ordered list.
-- `ordered`: `RootToken`, `OrderedMutex`, `OrderedRwLock` and `MutexGroup` (several mutexes of one level at once).
+- `ordered`: `RootToken`, `OrderedMutex`, `OrderedRwLock`, `MutexGroup` (several mutexes of one level at once) and `RankedMutex` (one level, order known only at run time).
 - `guard`: the guards these locks return.
 - `lockfree`: `Queue` and `Stack`, which need no level and no token. `pop` returns a `Popped`, which lends the value.
-- `detect` is described as planned in the crate README and its `plan.md`.
+- `detect` checks the ranks of `RankedMutex`: with debug assertions, or with the `detector` feature in release builds. `on_violation` switches between a panic and a line on standard error.
 
 ## Behavior and limits
 
 - Taking a lock out of order does not compile. A second root token in one thread is refused at run time.
+- A release build without the `detector` feature does not check ranks.
 - No `Condvar` and no `async`: see the limitations in the crate README.
 - The research behind the design is [[rust/lockstep/docs/research|lockstep research]].
 - The crate has its own `AGENTS.md` and plan files.
@@ -43,7 +44,7 @@ Locks that cannot deadlock, by one global acquisition order or lock-free structu
 ## Source and tests
 
 - [`src/`](../../rust/lockstep/src): `detect.rs`, `guard.rs`, `lib.rs`, `lockfree`, `ordered`, `testing`.
-- [`tests/ordered.rs`](../../rust/lockstep/tests/ordered.rs) and [`tests/lockfree.rs`](../../rust/lockstep/tests/lockfree.rs); the `compile_fail` examples are in the docs of `src/ordered`.
+- [`tests/ordered.rs`](../../rust/lockstep/tests/ordered.rs), [`tests/detect.rs`](../../rust/lockstep/tests/detect.rs) and [`tests/lockfree.rs`](../../rust/lockstep/tests/lockfree.rs); the `compile_fail` examples are in the docs of `src/ordered`.
 - Crate README: [`rust/lockstep/README.md`](../../rust/lockstep/README.md).
 
 Back to [[Modules]].

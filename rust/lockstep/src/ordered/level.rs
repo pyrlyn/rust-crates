@@ -16,6 +16,17 @@ pub trait Level: 'static {}
 )]
 pub trait After<Earlier: Level>: Level {}
 
+/// `Self` is `Earlier` or comes after it, so a thread at level `Earlier` may take a
+/// [`RankedMutex`](super::RankedMutex) of level `Self`.
+///
+/// Only [`levels!`](crate::levels) should implement this, as with [`After`].
+#[diagnostic::on_unimplemented(
+    message = "a lock of level `{Self}` cannot be taken while the thread is at level `{Earlier}`",
+    label = "`{Self}` is neither `{Earlier}` nor after it",
+    note = "take the locks in the order of the `levels!` list"
+)]
+pub trait AtOrAfter<Earlier: Level>: Level {}
+
 /// The level of a thread that holds no lock. Every other level comes after it.
 #[derive(Debug)]
 pub enum Unlocked {}
@@ -55,7 +66,12 @@ macro_rules! levels {
     (@order) => {};
     (@order $first:ident $($later:ident)*) => {
         impl $crate::ordered::After<$crate::ordered::Unlocked> for $first {}
-        $(impl $crate::ordered::After<$first> for $later {})*
+        impl $crate::ordered::AtOrAfter<$crate::ordered::Unlocked> for $first {}
+        impl $crate::ordered::AtOrAfter<$first> for $first {}
+        $(
+            impl $crate::ordered::After<$first> for $later {}
+            impl $crate::ordered::AtOrAfter<$first> for $later {}
+        )*
         $crate::levels!(@order $($later)*);
     };
     ($($(#[$attribute:meta])* $visibility:vis $level:ident),+ $(,)?) => {

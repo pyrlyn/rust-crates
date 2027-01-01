@@ -44,7 +44,7 @@ The groups are a reading aid; [[Modules]] lists every crate with a one-line purp
 | Local services | [[owner-listener]] |
 | Dependency injection | [[injecta]], [[injecta-macros]], [[injecta-swift]] |
 | Plugins | [[plugwright]], [[wasm-plugin-host]] |
-| Concurrency | [[lockstep]] (ordered locks, lock-free queue and stack; the run-time detector is planned) |
+| Concurrency | [[lockstep]] (ordered locks, a run-time detector for ranks, lock-free queue and stack) |
 
 ## Dependencies between workspace crates
 

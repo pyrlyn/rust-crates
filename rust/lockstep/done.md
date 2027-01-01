@@ -37,3 +37,12 @@ stays. The card named `scc`, whose version 3.4.1 moved these types to `sdd` (dec
 returns a `Popped`, which lends the value. Tests in `tests/lockfree.rs` run four producers and
 four consumers at once and check that each value comes out once and that the queue keeps the order
 of each producer.
+
+### T6. Runtime order-violation detector
+
+`RankedMutex` is a mutex of a level with a rank. Levels stay checked at compile time, by the new
+trait `AtOrAfter`, and `detect` compares the ranks within a level: it keeps the ranks each thread
+holds and reports a lock that is not above all of them, before the thread waits. On with debug
+assertions or the `detector` feature; `on_violation` chooses between a panic and a line on standard
+error. Tests in `tests/detect.rs` pass in a debug build and in release builds with and without the
+feature; the log mode runs in a process of its own.
