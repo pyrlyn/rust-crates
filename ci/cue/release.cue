@@ -8,9 +8,9 @@ workflows: release: {
 	name: "release"
 
 	// The release build. It never tags and never starts itself: bump.yml
-	// (Actions -> Bump and release, pyrlyn/ci bump.yml) is the only way to a
-	// release and the only thing that creates a `<package>-v*` tag. bump runs
-	// `release-plz update`, opens a pull request with the one version commit,
+	// (Actions -> Bump and release) is the only way to a release and the only
+	// thing that creates a `<package>-v*` tag. bump runs
+	// `release-plz update -p <package>`, opens a pull request with the one version commit,
 	// rebase-merges it once every required check is green, tags the commit that
 	// landed on main, creates a *draft* release with the CHANGELOG.md section and
 	// dispatches this workflow with `--ref <tag> -f tag=<tag>` (a tag pushed with
@@ -48,7 +48,6 @@ workflows: release: {
 				changelog: "${{ steps.decide.outputs.changelog }}"
 				tag:       "${{ steps.decide.outputs.tag }}"
 				publish:   "${{ steps.decide.outputs.publish }}"
-				ref:       "${{ steps.decide.outputs.ref }}"
 			}
 			steps: [{
 				uses: shared.#Actions.checkout.ref
@@ -81,7 +80,6 @@ workflows: release: {
 					  echo "version=$version"
 					  echo "changelog=$changelog"
 					  echo "tag=$TAG"
-					  echo "ref=$ref"
 					  echo "publish=true"
 					} >> "$GITHUB_OUTPUT"
 
@@ -90,36 +88,37 @@ workflows: release: {
 		}
 
 		// Nothing is published unless the same gate CI applies is green. A release is
-		// the one build people cannot re-run themselves. pyrlyn/ci ci-rust.yml, the
-		// workflow ci.yml calls, on the tagged commit (this run is on the tag, see
-		// `version`): fmt, then clippy -D warnings, check and the tests with --locked.
+		// the one build people cannot re-run themselves: fmt, clippy and the tests on the
+		// tagged commit, on Linux only (ci.yml covers the other targets), without any cache.
 		verify: {
-			needs: "version"
-			if:    "needs.version.outputs.publish == 'true'"
-			uses:  "pyrlyn/ci/.github/workflows/ci-rust.yml@main" // same pin as ci.yml
-			permissions: {
-				contents: "read"
-				actions:  "write" // cancel-run on failure
-			}
-			with: {
-				// The release gate ran on Linux only; ci.yml covers the other targets.
-				matrix: #"[{"os": "ubuntu-latest", "target": "x86_64-unknown-linux-gnu"}]"#
-				// Rust comes from mise.toml, as in ci.yml.
-				"feature-args": ""
-				"clippy-args":  "--locked"
-				// speech-capture links ALSA through cpal's alsa-sys on Linux; ci.yml installs it too, and
-				// the Wasm target plugwright's tests build plugins for.
-				"setup-command": """
-					sudo apt-get update
-					sudo apt-get install -y --no-install-recommends libasound2-dev pkg-config
-					rustup target add wasm32-unknown-unknown
+			needs:             "version"
+			if:                "needs.version.outputs.publish == 'true'"
+			"runs-on":         "ubuntu-latest"
+			"timeout-minutes": 90
+			// mise installs only what is named; nothing else from mise.toml on demand.
+			env: MISE_AUTO_INSTALL: "false"
+			steps: [
+				{
+					uses: shared.#Actions.checkout.ref
+					with: "persist-credentials": false
+				},
+				shared.#MiseInstall & {with: {install_args: "rust", cache: false}},
+				{
+					// speech-capture links ALSA through cpal's alsa-sys, and plugwright's tests
+					// build Wasm plugins.
+					name: "Setup"
+					run: """
+						sudo apt-get update
+						sudo apt-get install -y --no-install-recommends libasound2-dev pkg-config
+						rustup target add wasm32-unknown-unknown
 
-					"""
-
-				// `cargo test --workspace` already runs the doctests.
-				"test-command": "cargo test --workspace --locked"
-				"doc-tests":    false
-			}
+						"""
+				},
+				{run: "cargo fmt --all --check"},
+				{run: _clippy},
+				// The doctests are part of it.
+				{run: "cargo test --workspace --locked"},
+			]
 		}
 
 		// crates.io first: the tag and the GitHub release are the record of a
@@ -130,10 +129,7 @@ workflows: release: {
 			"runs-on": "ubuntu-latest"
 			steps: [{
 				uses: shared.#Actions.checkout.ref
-				with: {
-					ref:                   "${{ needs.version.outputs.ref }}"
-					"persist-credentials": false
-				}
+				with: "persist-credentials": false
 			}, {
 				uses: shared.#Actions.rustCache.ref
 			}, {
@@ -175,10 +171,7 @@ workflows: release: {
 			permissions: contents: "write"
 			steps: [{
 				uses: shared.#Actions.checkout.ref
-				with: {
-					ref:                   "${{ needs.version.outputs.ref }}"
-					"persist-credentials": false
-				}
+				with: "persist-credentials": false
 			}, {
 				name: "Publish release"
 				env: {
@@ -204,21 +197,10 @@ workflows: release: {
 			}]
 		}
 
-		// A failed release opens (or comments on) a `release-failure` issue that mentions and assigns
-		// the maintainer (pyrlyn/ci notify-release-failure.yml). always(): ci-rust cancels the rest
-		// of the run after a failure, and this job must run anyway.
-		"notify-failure": {
+		"notify-failure": _notifyFailure & {
 			needs: ["version", "verify", "crates-io", "publish"]
 			if:    "always() && contains(needs.*.result, 'failure')"
-			permissions: {
-				actions: "read" // failed job names
-				issues:  "write"
-			}
-			uses: "pyrlyn/ci/.github/workflows/notify-release-failure.yml@main" // main 2026-10-07
-			with: {
-				ref:   "${{ needs.version.outputs.tag || inputs.tag }}"
-				needs: "${{ toJSON(needs) }}"
-			}
+			#what: "${{ needs.version.outputs.tag || inputs.tag }}"
 		}
 	}
 }

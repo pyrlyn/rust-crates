@@ -4,26 +4,24 @@ import (
 	shared "github.com/pyrlyn/ci/steps"
 )
 
-// The only way to a release, and the only thing that creates a
-// `<package>-v*` tag (pyrlyn/ci bump.yml). One run releases the one crate
-// named by `package`: any workspace crate that is not `publish = false`. Run it
-// for a crate only after the workspace crates it depends on are on crates.io
-// (README, "Release order"); the `package` job below refuses otherwise.
-// `release-plz update` (release-plz.toml) writes the next version and the
-// crate's CHANGELOG.md section from the conventional commits since the last tag;
-// bump commits that as one `chore: release <package>-vX.Y.Z` commit, pushes it
-// to a `release/bump-*` branch and opens a pull request into main with
-// RELEASE_PLZ_TOKEN, so the pull request's own ci.yml runs. Once every required
-// check is green, bump rebase-merges it with GITHUB_TOKEN, reads back the commit
-// that landed on main, tags it, creates a draft release with the crate's
-// changelog section and dispatches release.yml on the tag (gate, crates.io,
-// publish the draft). Red checks, a timeout or a failed merge close the pull
-// request: no tag, no release. `dry-run` stops after the checks. `level` is not
-// used: release-plz decides the next version from the commits.
+// The only way to a release, and the only thing that creates a `<package>-v*` tag. One run
+// releases the one crate named by `package`: any workspace crate that is not `publish = false`.
+// Run it for a crate only after the workspace crates it depends on are on crates.io (README,
+// "Release order"); the `package` job below refuses otherwise.
 //
-// The shared workflow still calls bare `release-plz update`, which may update
-// other releasable crates in the same commit. It must select `package` before
-// this workflow is used to release a multi-crate workspace.
+// The work is done by .github/scripts/bump.sh, which .github/scripts/test_release.py tests:
+//
+// - `prepare` writes the version commit: `release-plz update -p <package>` (release-plz.toml)
+//   takes the next version and the CHANGELOG.md section from the conventional commits since the
+//   last tag. It fails when the version or the changelog of another crate changed. The commit goes
+//   to `release/bump-<package>` and into a pull request opened with RELEASE_PLZ_TOKEN, so the
+//   pull request's own ci.yml runs, and the step waits until that run is green.
+// - `land` rebase-merges the pull request with GITHUB_TOKEN and reads back the commit on main.
+// - `tag` tags that commit, creates a draft release with the crate's changelog section and
+//   starts release.yml on the tag (gate, crates.io, publish the draft).
+//
+// Red checks, a timeout or a failed merge close the pull request: no tag, no release. `dry-run`
+// stops after the checks and closes it too.
 workflows: bump: {
 	name: "Bump and release"
 	on: workflow_dispatch: inputs: {
@@ -55,6 +53,11 @@ workflows: bump: {
 		}
 	}
 	permissions: contents: "read"
+	// One release at a time: every release moves main under the others.
+	concurrency: {
+		group:                "bump"
+		"cancel-in-progress": false
+	}
 	jobs: {
 		// A typo or a `publish = false` crate fails here, before a pull request is
 		// opened; a crate whose workspace dependencies are not on crates.io yet too.
@@ -76,48 +79,107 @@ workflows: bump: {
 				run: #".github/scripts/release-crate.sh "$PACKAGE" >> "$GITHUB_OUTPUT""#
 			}]
 		}
-		bump: {
-			needs: "package"
-			uses:  "pyrlyn/ci/.github/workflows/bump.yml@main" // main
-			permissions: {
-				contents:        "write" // the bump branch, the tag and the release
-				"pull-requests": "write" // merge or close the bump pull request
-				actions:         "write" // dispatch release.yml (and ci.yml for release-untagged-head)
-				checks:          "read"  // wait for the required checks
-				statuses:        "read"
-				issues:          "write" // notify-failure: a failed run opens a release-failure issue
-			}
-			with: {
-				level: "${{ inputs.level }}"
-				// A prerelease goes through scripts/prerelease.sh (<version>-<suffix>; a
-				// `-` version makes the GitHub Release a prerelease); otherwise release-plz.
-				"release-script":        "${{ inputs.prerelease != '' && 'scripts/prerelease.sh' || inputs.release-untagged-head && 'scripts/release-current.sh' || '' }}"
-				"release-script-args":   "${{ inputs.prerelease }} ${{ inputs.package }}"
-				"dry-run":               "${{ inputs.dry-run }}"
-				"release-untagged-head": "${{ inputs.release-untagged-head }}"
-				// Every GitHub Release is a dev snapshot, published as a prerelease. This
-				// repository's decision, not pyrlyn/ci's. (crates.io gets the source as
-				// before; there is no binary build profile here.)
-				prerelease:             true
-				"release-title-suffix": " (dev build)"
-				"release-notes-header": """
-					> [!WARNING]
-					> Dev build: a development snapshot, published as a prerelease.
-					"""
-				"release-plz-update": "${{ inputs.prerelease == '' }}"
-				package:              "${{ needs.package.outputs.package }}"
-				"tag-prefix":         "${{ needs.package.outputs.package }}-v"
-				"commit-message":     "chore: release ${{ needs.package.outputs.package }}-v{version}"
-				"notes-command": """
-					{ git show "$SHA:${{ needs.package.outputs.changelog }}" 2>/dev/null || true; } \\
-					  | .github/scripts/changelog-section.sh "$VERSION" > "$NOTES_FILE" || true
 
-					"""
-				mise:                false // mise.toml pins lint tools only; rust-toolchain.toml pins Rust
-				"ci-workflows":      "ci.yml"
-				"release-workflows": "release.yml"
+		bump: {
+			needs:     "package"
+			"runs-on": "ubuntu-latest"
+			permissions: {
+				contents:        "write" // the tag and the release; delete the bump branch
+				"pull-requests": "write" // merge or close the version pull request
+				actions:         "write" // start release.yml, and ci.yml for release-untagged-head
 			}
-			secrets: BUMP_TOKEN: "${{ secrets.RELEASE_PLZ_TOKEN }}"
+			defaults: run: shell: "bash"
+			env: {
+				DEFAULT_BRANCH: "${{ github.event.repository.default_branch }}"
+				PACKAGE:        "${{ needs.package.outputs.package }}"
+				CHANGELOG:      "${{ needs.package.outputs.changelog }}"
+			}
+			steps: [{
+				// Rust comes from rust-toolchain.toml.
+				uses: shared.#Actions.checkout.ref
+				with: {
+					"fetch-depth":         0 // release-plz reads the commits since the last tag
+					"persist-credentials": false
+				}
+			}, {
+				uses: pins.installAction.ref
+				with: tool: "release-plz@0.3.169"
+			}, {
+				name: "Version pull request"
+				id:   "prepare"
+				env: _tokens & {
+					LEVEL:         "${{ inputs.level }}"
+					PRERELEASE:    "${{ inputs.prerelease }}"
+					UNTAGGED_HEAD: "${{ inputs.release-untagged-head }}"
+				}
+				run: ".github/scripts/bump.sh prepare"
+			}, {
+				name: "Merge"
+				id:   "land"
+				if:   "!inputs.dry-run"
+				env: _tokens & {
+					MODE:   "${{ steps.prepare.outputs.mode }}"
+					PR:     "${{ steps.prepare.outputs.pr }}"
+					BRANCH: "${{ steps.prepare.outputs.branch }}"
+					HEAD:   "${{ steps.prepare.outputs.head }}"
+					BASE:   "${{ steps.prepare.outputs.base }}"
+				}
+				run: ".github/scripts/bump.sh land"
+			}, {
+				name: "Tag, draft release and release.yml"
+				if:   "!inputs.dry-run"
+				env: _tokens & {
+					SHA:     "${{ steps.land.outputs.sha }}"
+					TAG:     "${{ steps.prepare.outputs.tag }}"
+					VERSION: "${{ steps.prepare.outputs.version }}"
+				}
+				run: ".github/scripts/bump.sh tag"
+			}, {
+				name: "Close the pull request that did not land"
+				if:   "always() && steps.prepare.outputs.pr != '' && steps.land.outputs.sha == ''"
+				env: _tokens & {
+					PR:     "${{ steps.prepare.outputs.pr }}"
+					BRANCH: "${{ steps.prepare.outputs.branch }}"
+				}
+				run: ".github/scripts/bump.sh abandon"
+			}]
+		}
+
+		"notify-failure": _notifyFailure & {
+			needs: ["package", "bump"]
+			if:    "always() && needs.bump.result == 'failure'"
+			#what: "${{ needs.package.outputs.package }}"
 		}
 	}
+}
+
+// The tokens of bump.sh, for the steps that run it and no other.
+_tokens: {
+	GH_TOKEN:   "${{ github.token }}"
+	PUSH_TOKEN: "${{ secrets.RELEASE_PLZ_TOKEN || github.token }}"
+	...
+}
+
+// A failed release opens an issue labelled `release-failure`, or comments on the open one.
+_notifyFailure: {
+	#what:             string
+	"runs-on":         "ubuntu-latest"
+	"timeout-minutes": 5
+	permissions: {
+		contents: "read"
+		issues:   "write"
+	}
+	steps: [{
+		uses: shared.#Actions.checkout.ref
+		with: "persist-credentials": false
+	}, {
+		name: "Open or update the release-failure issue"
+		env: {
+			GH_TOKEN: "${{ github.token }}"
+			NEEDS:    "${{ toJSON(needs) }}"
+			WHAT:     #what
+		}
+		run: #".github/scripts/notify-release-failure.sh "$WHAT""#
+	}]
+	...
 }

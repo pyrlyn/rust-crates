@@ -19,7 +19,7 @@ Cargo.toml            workspace members, [workspace.dependencies] for plugwright
 rust/<crate>/         one crate per directory (src, tests, README, own plan files)
 rust/plugwright/      the plugwright family: crates/, examples/, design.md, research.md
 packages/swift/       the Swift package Injecta (outside the Cargo workspace)
-.github/workflows/    ci and ci-command (generated from ci/cue), bump, release, publish-crates
+.github/workflows/    ci, ci-command, bump, release, publish-crates (generated from ci/cue)
 ci/cue/               the source of the generated workflows
 scripts/              release helper scripts and their tests
 ```
