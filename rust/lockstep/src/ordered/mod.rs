@@ -40,11 +40,13 @@
 mod group;
 mod level;
 mod mutex;
+mod ranked;
 mod rwlock;
 mod token;
 
 pub use group::{DuplicateLock, MutexGroup};
-pub use level::{After, Level, Unlocked};
+pub use level::{After, AtOrAfter, Level, Unlocked};
 pub use mutex::OrderedMutex;
+pub use ranked::{RankedMutex, RankedMutexGuard};
 pub use rwlock::OrderedRwLock;
 pub use token::{Held, RootToken, Token};

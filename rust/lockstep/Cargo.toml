@@ -11,5 +11,9 @@ publish = false
 [lints.rust]
 unsafe_code = "forbid"
 
+[features]
+# Checks the ranks of `RankedMutex` in release builds too. Builds with debug assertions always do.
+detector = []
+
 [dependencies]
 sdd = "4.12.0"

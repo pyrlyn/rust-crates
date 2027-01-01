@@ -1,8 +1,8 @@
 # lockstep
 
 Locks that cannot deadlock: one global acquisition order, or lock-free
-structures. The ordered locks and the lock-free queue and stack work; the
-run-time detector is planned, see `plan.md`.
+structures. The ordered locks, the detector for ranks known only at run time
+and the lock-free queue and stack work. What is left is in `plan.md`.
 
 ## How it works
 
@@ -34,6 +34,31 @@ let (mut accounts, _token) = group.lock(&mut token).unwrap();
 The guarantee holds only if all locking goes through this crate. One lock
 taken outside it can break the order.
 
+### An order known only at run time
+
+Some locks share a level, and their order depends on data: one lock per
+record, for example, ordered by id. `RankedMutex` takes that id as its rank. A
+thread may take a second lock of the level if its rank is higher:
+
+```rust
+use lockstep::ordered::{RankedMutex, RootToken};
+
+lockstep::levels!(Record);
+
+let parent: RankedMutex<Record, i64> = RankedMutex::new(7, 100);
+let child: RankedMutex<Record, i64> = RankedMutex::new(12, 0);
+
+let mut root = RootToken::take().expect("no other root token in this thread");
+let (mut parent, mut token) = parent.lock(&mut root).unwrap();
+let (mut child, _token) = child.lock(&mut token).unwrap();
+*parent -= 30;
+*child += 30;
+```
+
+The compiler cannot check ranks, so the detector does while the program runs.
+It reports the wrong order before the thread waits, with both locks, the lines
+that took them and the thread, even if no other thread is in the way.
+
 ### Without a lock
 
 Values that only move between threads need no lock. `Queue` and `Stack` never
@@ -58,15 +83,27 @@ Add `lockstep` as a dependency, list the levels once with `levels!`, and
 replace `Mutex`/`RwLock` with `OrderedMutex`/`OrderedRwLock`. A clippy
 `disallowed-types` config that rejects other locks is planned.
 
+The detector is on in builds with debug assertions. To have it in release
+builds too, enable the `detector` feature.
+
 ## Disable
 
-Compile-time checks cannot be disabled. Planned: the run-time order detector
-is on in debug builds and can be turned off or switched to log-only.
+Compile-time checks cannot be disabled. The detector is off in a release build
+without the `detector` feature. Where it is on, it panics, or writes a line to
+standard error and goes on:
+
+```rust
+use lockstep::detect::{on_violation, OnViolation};
+
+on_violation(OnViolation::Log);
+```
 
 ## Test
 
 ```sh
 cargo test -p lockstep
+cargo test -p lockstep --release                       # the detector is off
+cargo test -p lockstep --release --features detector   # the detector is on
 ```
 
 Planned: loom model tests and stress tests (see `plan.md`).
@@ -74,6 +111,8 @@ Planned: loom model tests and stress tests (see `plan.md`).
 ## Limitations
 
 - Locks outside the crate are not covered.
+- Ranks are not checked in a release build without the `detector` feature, so a
+  wrong order among locks of one level can deadlock there.
 - Use one `levels!` list per program: locks of two lists cannot be nested.
 - No `Condvar`: it takes a lock again when it wakes, which the order cannot check.
 - A token belongs to a thread, so the locks do not fit `async` tasks.

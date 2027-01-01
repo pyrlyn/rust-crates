@@ -9,7 +9,6 @@ the chosen approach (decisions 1–10): [docs/research.md](docs/research.md). Fi
 | # | Status | Priority | Complexity | Readiness | Agent |
 | --- | --- | --- | --- | --- | --- |
 | T5 | todo | P2 | 2 | 0% | |
-| T6 | todo | P1 | 3 | 0% | |
 | T7 | todo | P2 | 3 | 0% | |
 | T8 | todo | P2 | 3 | 0% | |
 | T9 | todo | P3 | 2 | 0% | |
@@ -21,15 +20,6 @@ The guarantee holds only if all locking goes through lockstep.
 Done: a shipped clippy `disallowed-types` config that rejects `std::sync::Mutex`, `RwLock` and
 the `parking_lot` locks, documented in the README with how a consumer enables it; a test or
 example proves clippy reports such a lock.
-
-### T6. Runtime order-violation detector
-
-For locks whose rank is known only at run time, such as one lock per record ordered by id
-(decision 7). Fires when a thread takes a rank not above every rank it holds. On by default in
-debug builds, behind a feature flag in release; configurable to panic or to log.
-
-Done: the detector in `src/detect.rs` with a thread-local stack of held ranks, the feature flag
-and the panic/log switch; tests for both modes and for the release default.
 
 ### T7. Model and stress tests
 

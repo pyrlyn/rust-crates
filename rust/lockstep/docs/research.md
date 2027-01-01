@@ -120,9 +120,8 @@ prevention. None of them is what lockstep is for.
 8. **Lock-free (T4): `sdd` for `Stack` and `Queue`**, one dependency for both and within the
    MSRV. The first choice was `scc`, but version 3.4.1 moved these types to `sdd` (`scc`
    changelog). `pop` lends the value, because taking it out of an entry that another thread may
-   still see needs `unsafe`. `crossbeam-queue` comes in
-   only if a bounded queue is needed.
-   `unsafe_code = "forbid"` stays: the unsafe code lives in the reused crate.
+   still see needs `unsafe`. `unsafe_code = "forbid"` stays: the unsafe code lives in the reused
+   crate. `crossbeam-queue` comes in only if a bounded queue is needed.
 9. **Model tests (T7): `loom`**, the reference tool for small models; `shuttle` only if loom
    cannot explore a test.
 10. **Out of scope for now: async.** A per-thread token does not survive tasks that move between
