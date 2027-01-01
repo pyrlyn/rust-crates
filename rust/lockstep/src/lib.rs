@@ -7,16 +7,16 @@
 //!   a single order no cycle of waiting threads can form. The order is
 //!   checked at compile time by [`ordered`]. Ranks known only at run time are
 //!   planned for [`detect`].
-//! - **Lock-free structures.** Where a lock is not needed at all, a
-//!   lock-free queue or stack removes the problem entirely.
+//! - **Lock-free structures.** Where a lock is not needed at all, the queue and the
+//!   stack in [`lockfree`] remove the problem entirely.
 //!
 //! The guarantee holds only if **all** locking goes through this crate. A
 //! single `std::sync::Mutex` or `parking_lot` lock taken outside it is
 //! invisible to the order, and the order can break. See [`detect`] for how
 //! such locks are meant to be found.
 //!
-//! Status: the ordered locks in [`ordered`] work. [`detect`] and [`lockfree`] hold only their
-//! intended design; see `plan.md`.
+//! Status: [`ordered`] and [`lockfree`] work. [`detect`] holds only its intended design; see
+//! `plan.md`.
 
 pub mod detect;
 pub mod guard;

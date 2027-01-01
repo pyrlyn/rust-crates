@@ -49,7 +49,7 @@ What exists today, at the commit these notes describe:
 - These crates say `publish = false` and are consumed by path or by git revision:
   `crates-test-support` (tests only), `lockstep`, `owner-listener`, `rgba-png`,
   `wasm-plugin-host`, `workspace-graph`, `plugwright-wasmer` and the plugwright examples.
-- [[lockstep]] has its ordered locks; its run-time detector and lock-free types are not written yet.
+- [[lockstep]] has its ordered locks and lock-free types; its run-time detector is not written yet.
 - The default license is `GPL-3.0-or-later` (`[workspace.package]`). Several crates set their
   own: `MIT`, `MIT OR Apache-2.0`, `Apache-2.0`, `MIT AND MPL-2.0`, or
   `GPL-3.0-or-later OR LicenseRef-Royalty-Free`. Each module note states the license of its

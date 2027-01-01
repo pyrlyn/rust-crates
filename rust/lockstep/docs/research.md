@@ -79,7 +79,8 @@ prevention. None of them is what lockstep is for.
 | Crate | Version, last release | Offers | Notes |
 | --- | --- | --- | --- |
 | `crossbeam-queue` | 0.3.14, 2026-09-05 | `ArrayQueue` (bounded), `SegQueue` (unbounded), MPMC | https://docs.rs/crossbeam-queue/0.3.14; MSRV 1.60; only dependency `crossbeam-utils`, already in this workspace's `Cargo.lock` (0.8.23); no stack |
-| `scc` | 3.8.8, 2026-09-01 | `Stack` and `Queue` ("lock-free concurrent" LIFO and FIFO), `Bag`, hash maps | https://docs.rs/scc/3.8.8; Apache-2.0; MSRV 1.85; depends on `sdd`, `saa`; 20M recent downloads |
+| `scc` | 3.8.8, 2026-09-01 | Hash maps and trees; `Stack`, `Queue` and `Bag` moved to `sdd` in version 3.4.1 | https://docs.rs/scc/3.8.8; Apache-2.0; MSRV 1.85; depends on `sdd`, `saa`; 20M recent downloads |
+| `sdd` | 4.12.0, checked 2027-01-01 | `Queue`, `Stack`, `Bag`, `LinkedList`; the memory reclaimer under `scc` | https://docs.rs/sdd/4.12.0; Apache-2.0; MSRV 1.85; no dependencies; same author as `scc` |
 | `lockfree` | 0.5.1, 2018-11-18 | Queue, stack, map | Dead |
 
 ## Model testing
@@ -116,9 +117,12 @@ prevention. None of them is what lockstep is for.
    time (for example one lock per record, ordered by id). A thread-local stack of held ranks,
    on in debug builds, a feature flag in release, panic or log. Our levels make it a rank
    comparison, so `tracing-mutex`'s graph is not needed.
-8. **Lock-free (T4): `scc` for `Stack` and `Queue`**, one dependency for both and within the
-   MSRV; T4 adds `crossbeam-queue` only if a bounded queue is needed. `unsafe_code = "forbid"`
-   stays: the unsafe code lives in the reused crate.
+8. **Lock-free (T4): `sdd` for `Stack` and `Queue`**, one dependency for both and within the
+   MSRV. The first choice was `scc`, but version 3.4.1 moved these types to `sdd` (`scc`
+   changelog). `pop` lends the value, because taking it out of an entry that another thread may
+   still see needs `unsafe`. `crossbeam-queue` comes in
+   only if a bounded queue is needed.
+   `unsafe_code = "forbid"` stays: the unsafe code lives in the reused crate.
 9. **Model tests (T7): `loom`**, the reference tool for small models; `shuttle` only if loom
    cannot explore a test.
 10. **Out of scope for now: async.** A per-thread token does not survive tasks that move between

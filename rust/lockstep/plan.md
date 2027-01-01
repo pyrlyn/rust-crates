@@ -8,20 +8,11 @@ the chosen approach (decisions 1–10): [docs/research.md](docs/research.md). Fi
 
 | # | Status | Priority | Complexity | Readiness | Agent |
 | --- | --- | --- | --- | --- | --- |
-| T4 | todo | P2 | 2 | 0% | |
 | T5 | todo | P2 | 2 | 0% | |
 | T6 | todo | P1 | 3 | 0% | |
 | T7 | todo | P2 | 3 | 0% | |
 | T8 | todo | P2 | 3 | 0% | |
 | T9 | todo | P3 | 2 | 0% | |
-
-### T4. Lock-free queue and stack
-
-Where no lock is needed, a lock-free queue or stack removes the problem. They wrap `scc::Queue`
-and `scc::Stack` (decision 8), so `unsafe_code = "forbid"` stays.
-
-Done: queue and stack types in `src/lockfree/` with tests under concurrent producers and
-consumers; `scc` is listed in `toolchain.md` and `rust.md`.
 
 ### T5. Detect locks taken outside the crate
 

@@ -3463,6 +3463,9 @@ dependencies = [
 [[package]]
 name = "lockstep"
 version = "0.1.0"
+dependencies = [
+ "sdd",
+]
 
 [[package]]
 name = "log"
@@ -5779,6 +5782,12 @@ dependencies = [
  "salsa20",
  "sha2 0.10.9",
 ]
+
+[[package]]
+name = "sdd"
+version = "4.12.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "49b7e3553f0406b8cb22c329b1aae373ccf159b02038f11fb81a7ed9ef231a45"
 
 [[package]]
 name = "seccompiler"
