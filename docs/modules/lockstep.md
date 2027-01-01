@@ -7,7 +7,7 @@ tags:
 
 # lockstep
 
-Locks that cannot deadlock, by one global acquisition order or lock-free structures. The crate is a skeleton: its modules hold only their intended design and nothing is implemented yet.
+Locks that cannot deadlock, by one global acquisition order or lock-free structures. The ordered locks work; the run-time detector and the lock-free types hold only their intended design.
 
 | | |
 | --- | --- |
@@ -21,11 +21,15 @@ Locks that cannot deadlock, by one global acquisition order or lock-free structu
 
 ## Entry points
 
-- Modules declared in `src/lib.rs`: `detect`, `guard`, `lockfree`, `ordered`.
-- The intended API (`OrderedMutex`, `OrderedRwLock`, a runtime order detector) is described as planned in the crate README and its `plan.md`.
+- `levels!` declares the lock levels from one ordered list.
+- `ordered`: `RootToken`, `OrderedMutex`, `OrderedRwLock` and `MutexGroup` (several mutexes of one level at once).
+- `guard`: the guards these locks return.
+- `detect` and `lockfree` are described as planned in the crate README and its `plan.md`.
 
 ## Behavior and limits
 
+- Taking a lock out of order does not compile. A second root token in one thread is refused at run time.
+- No `Condvar` and no `async`: see the limitations in the crate README.
 - The research behind the design is [[rust/lockstep/docs/research|lockstep research]].
 - The crate has its own `AGENTS.md` and plan files.
 
@@ -38,6 +42,7 @@ Locks that cannot deadlock, by one global acquisition order or lock-free structu
 ## Source and tests
 
 - [`src/`](../../rust/lockstep/src): `detect.rs`, `guard.rs`, `lib.rs`, `lockfree`, `ordered`, `testing`.
+- [`tests/ordered.rs`](../../rust/lockstep/tests/ordered.rs); the `compile_fail` examples are in the docs of `src/ordered`.
 - Crate README: [`rust/lockstep/README.md`](../../rust/lockstep/README.md).
 
 Back to [[Modules]].

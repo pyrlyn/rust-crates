@@ -8,37 +8,12 @@ the chosen approach (decisions 1–10): [docs/research.md](docs/research.md). Fi
 
 | # | Status | Priority | Complexity | Readiness | Agent |
 | --- | --- | --- | --- | --- | --- |
-| T2 | todo | P1 | 4 | 0% | |
-| T3 | todo | P1 | 3 | 0% | |
 | T4 | todo | P2 | 2 | 0% | |
 | T5 | todo | P2 | 2 | 0% | |
 | T6 | todo | P1 | 3 | 0% | |
 | T7 | todo | P2 | 3 | 0% | |
 | T8 | todo | P2 | 3 | 0% | |
 | T9 | todo | P3 | 2 | 0% | |
-
-### T2. Lock levels and an acquisition API with a global order
-
-Every lock has a level; a thread may only take a lock above the level it holds (research
-decisions 2 and 3).
-
-Done: in `src/ordered/`, a `macro_rules!` macro that turns one ordered list of marker types into
-levels and the "after" relation for every pair; a `Token<L>` whose root comes from a thread-local
-check (one live root per thread, `None` otherwise) and is not `Send`; an acquisition API that
-takes `&mut Token<A>` and returns the next token only when the lock's level is after `A`.
-Out-of-order locking is a `cargo check` error, proved by compile-fail tests (trybuild or doctests
-marked `compile_fail`); a second root token on the same thread is refused at run time.
-
-### T3. Mutex and RwLock wrappers with order checking
-
-`OrderedMutex` and `OrderedRwLock` over `std::sync::Mutex` and `RwLock` (decision 5), with their
-guards, on the T2 API; plus a collection that takes several locks of one level at once in address
-order (decision 4).
-
-Done: the wrappers lock and unlock and give the token back when the guard drops; read and write
-guards of `OrderedRwLock` follow the same order; poisoning behaves as in `std`; the collection
-locks every member or none and never twice. Tests cover nested acquisition, guard drop order and
-the collection.
 
 ### T4. Lock-free queue and stack
 
