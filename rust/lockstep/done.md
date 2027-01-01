@@ -29,3 +29,11 @@ mutexes of one level in address order and refuses a lock listed twice. Poisoning
 `std`. The guards are our own types, because `Condvar` takes a lock again when it wakes, and a
 `std` guard would let it do so out of order. Tests in `tests/ordered.rs` cover nesting, guard
 drop order, poisoning and the group.
+
+### T4. Lock-free queue and stack
+
+`lockfree::Queue` and `lockfree::Stack` wrap the types of `sdd`, so `unsafe_code = "forbid"`
+stays. The card named `scc`, whose version 3.4.1 moved these types to `sdd` (decision 8). `pop`
+returns a `Popped`, which lends the value. Tests in `tests/lockfree.rs` run four producers and
+four consumers at once and check that each value comes out once and that the queue keeps the order
+of each producer.

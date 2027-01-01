@@ -1,8 +1,8 @@
 # lockstep
 
 Locks that cannot deadlock: one global acquisition order, or lock-free
-structures. The ordered locks work; the run-time detector and the lock-free
-types are planned, see `plan.md`.
+structures. The ordered locks and the lock-free queue and stack work; the
+run-time detector is planned, see `plan.md`.
 
 ## How it works
 
@@ -34,6 +34,24 @@ let (mut accounts, _token) = group.lock(&mut token).unwrap();
 The guarantee holds only if all locking goes through this crate. One lock
 taken outside it can break the order.
 
+### Without a lock
+
+Values that only move between threads need no lock. `Queue` and `Stack` never
+wait for another thread, so they have no level and need no token:
+
+```rust
+use lockstep::lockfree::Queue;
+
+let jobs = Queue::new();
+std::thread::scope(|scope| {
+    scope.spawn(|| jobs.push("index"));
+});
+assert_eq!(*jobs.pop().unwrap(), "index");
+```
+
+A popped value is lent, not given away, and is dropped some time later. Clone
+it to keep it.
+
 ## Enable
 
 Add `lockstep` as a dependency, list the levels once with `levels!`, and
@@ -59,4 +77,5 @@ Planned: loom model tests and stress tests (see `plan.md`).
 - Use one `levels!` list per program: locks of two lists cannot be nested.
 - No `Condvar`: it takes a lock again when it wakes, which the order cannot check.
 - A token belongs to a thread, so the locks do not fit `async` tasks.
+- The lock-free types drop their values late, maybe on another thread or never.
 - Not published (`publish = false`).
