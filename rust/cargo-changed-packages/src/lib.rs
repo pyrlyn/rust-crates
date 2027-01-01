@@ -26,6 +26,15 @@ pub enum Error {
     /// `cargo metadata` could not be run, or exited unsuccessfully.
     #[error("{0}")]
     Cargo(String),
+    /// The workspace root, as requested or as cargo reported it, could not be resolved on disk
+    /// (it does not exist, or a directory above it cannot be read).
+    #[error("cannot resolve the workspace root {path}: {source}")]
+    Unresolved {
+        /// The directory that was looked up.
+        path: PathBuf,
+        /// Why the lookup failed.
+        source: std::io::Error,
+    },
     /// Cargo resolved a different workspace root than the one requested, so the changed
     /// paths would be matched against the wrong directory.
     #[error("{requested} is not the workspace root (cargo reports {actual})")]
@@ -140,8 +149,8 @@ impl Resolver {
     ///
     /// # Errors
     ///
-    /// Fails when `cargo metadata` cannot describe the workspace or the root is not the
-    /// workspace root.
+    /// Fails when the root does not exist, `cargo metadata` cannot describe the workspace or the
+    /// root is not the workspace root.
     pub fn affected(&self, changed: &[PathBuf]) -> Result<Affected, Error> {
         let Some(relative) = relative_paths(&self.root, changed) else {
             return Ok(Affected::everything());
@@ -175,13 +184,13 @@ impl Resolver {
         if let Some(graph) = self.graph.get() {
             return Ok(graph);
         }
+        let requested = resolve(&self.root)?;
         let (graph, status) = self.load()?;
-        // std::fs::canonicalize resolves symlinks such as macOS's /tmp, which cargo also does.
-        let actual = graph.workspace().root();
-        if self.root.canonicalize().ok().as_deref() != actual.canonicalize().ok().as_deref() {
+        let actual = graph.workspace().root().as_std_path();
+        if requested != resolve(actual)? {
             return Err(Error::NotWorkspaceRoot {
                 requested: self.root.clone(),
-                actual: actual.as_std_path().to_path_buf(),
+                actual: actual.to_path_buf(),
             });
         }
         let _ = self.status.set(status);
@@ -233,6 +242,15 @@ impl Resolver {
     }
 }
 
+/// Resolves symlinks such as macOS's /tmp, which cargo also does. A failure is an error: two
+/// failed lookups must not compare as equal.
+fn resolve(root: &Path) -> Result<PathBuf, Error> {
+    root.canonicalize().map_err(|source| Error::Unresolved {
+        path: root.to_path_buf(),
+        source,
+    })
+}
+
 /// Manifests of local (path) packages that sit outside `root`; the cache key cannot see them.
 fn outside_manifests(graph: &PackageGraph, root: &Path) -> Vec<PathBuf> {
     let root = root.canonicalize().unwrap_or_else(|_| root.to_path_buf());
@@ -255,8 +273,8 @@ fn outside_manifests(graph: &PackageGraph, root: &Path) -> Vec<PathBuf> {
 ///
 /// # Errors
 ///
-/// Fails when `cargo metadata` cannot describe the workspace or `workspace_root` is not
-/// the workspace root.
+/// Fails when `workspace_root` does not exist, `cargo metadata` cannot describe the workspace or
+/// `workspace_root` is not the workspace root.
 pub fn affected(workspace_root: &Path, changed: &[PathBuf]) -> Result<Affected, Error> {
     Resolver::new(workspace_root).affected(changed)
 }

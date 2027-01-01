@@ -190,6 +190,17 @@ fn repeated_dot_and_empty_segments_are_collapsed() {
 }
 
 #[test]
+fn a_gate_without_paths_and_always_is_unselectable() {
+    // `path` is a typo for `paths`, which this crate cannot tell from a key of the host.
+    let r = Rules::from_toml(
+        "[[gate]]\nname = \"typo\"\npath = [\"*.rs\"]\n[[gate]]\nname = \"empty\"\npaths = []\n\
+         [[gate]]\nname = \"lint\"\nalways = true\n[[gate]]\nname = \"rust\"\npaths = [\"*.rs\"]\n",
+    )
+    .unwrap();
+    assert_eq!(r.unselectable().collect::<Vec<_>>(), ["typo", "empty"]);
+}
+
+#[test]
 fn gate_names_keep_config_order() {
     let r = rules("");
     assert_eq!(r.gate_names().collect::<Vec<_>>(), ["rust", "docs"]);

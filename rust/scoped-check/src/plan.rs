@@ -36,6 +36,8 @@ pub struct Plan {
     pub nothing_changed: bool,
     pub gates: Vec<Step>,
     pub skipped: Vec<Skip>,
+    /// Changed paths no gate claims, dropped because the config says `unmatched = "ignore"`.
+    pub ignored: Vec<String>,
     /// Why planning failed; `null` when it did not. Without the opt-in fallback `gates` is
     /// then empty, with it `gates` holds every gate.
     pub error: Option<String>,
@@ -57,6 +59,7 @@ pub fn build(cfg: &Config, base: &str, all: bool, fallback_all: bool, resolver: 
         nothing_changed: false,
         gates: Vec::new(),
         skipped: Vec::new(),
+        ignored: Vec::new(),
         error: None,
     };
     let mut forced = all.then(|| "--all".to_owned());
@@ -92,6 +95,8 @@ pub fn build(cfg: &Config, base: &str, all: bool, fallback_all: bool, resolver: 
             let first = selection.unmatched.first().map(|p| p.display().to_string());
             forced = Some(format!("all: unmatched {}", first.unwrap_or_default()));
         } else {
+            let ignored = selection.unmatched.iter();
+            plan.ignored = ignored.map(|p| p.display().to_string()).collect();
             match scoped(cfg, &paths, &selection, resolver) {
                 Ok((gates, skipped)) => {
                     plan.gates = gates;

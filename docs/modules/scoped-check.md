@@ -31,6 +31,8 @@ Binary that runs only the check commands a change touches. It computes the chang
 
 - Exit codes: 0 success; the first failing gate's code (1 when it has none); 2 config or usage error; 3 planning error (git, base ref, merge base, `cargo metadata`).
 - A planning error is an error, not a silent widening to all gates, unless `--fallback-all` or `fallback = "all"` is set.
+- A gate without `paths` and `always = true` is reported as a warning on stderr: no change can select it.
+- With `unmatched = "ignore"` the dropped paths are shown by `plan` and `run`, and are `ignored` in `plan --json`.
 - The `cargo metadata` JSON is cached in `$SCOPED_CHECK_CACHE_DIR`, else `$XDG_CACHE_HOME/scoped-check`, else `~/.cache/scoped-check`.
 - `scripts/bench.sh` compares `run --all` with `run` on the current change.
 

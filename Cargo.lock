@@ -736,6 +736,7 @@ dependencies = [
 name = "cargo-changed-packages"
 version = "0.1.0"
 dependencies = [
+ "crates-test-support",
  "determinator",
  "guppy",
  "tempfile",
@@ -1386,6 +1387,10 @@ name = "cranelift-srcgen"
 version = "0.136.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "fc173168f291ff3b95b5d0769d6a05b1eaef5e6d74c2600affab8396b4e7b420"
+
+[[package]]
+name = "crates-test-support"
+version = "0.1.0"
 
 [[package]]
 name = "crc32fast"
@@ -2429,6 +2434,7 @@ dependencies = [
 name = "git-changed-paths"
 version = "0.1.0"
 dependencies = [
+ "crates-test-support",
  "tempfile",
  "thiserror 2.0.21",
 ]
@@ -5776,6 +5782,7 @@ dependencies = [
  "assert_cmd",
  "cargo-changed-packages",
  "clap",
+ "crates-test-support",
  "git-changed-paths",
  "path-gates",
  "serde",

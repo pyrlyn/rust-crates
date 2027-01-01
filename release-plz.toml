@@ -1,5 +1,5 @@
 # release-plz writes the version and the changelog, and nothing else: bump.yml
-# (pyrlyn/ci bump.yml) runs `release-plz update` with this file, lands the
+# (.github/scripts/bump.sh) runs `release-plz update -p <crate>` with this file, lands the
 # result through a pull request merged by rebase once the required checks are
 # green, and only then tags the landed commit and creates the release.
 #
@@ -55,5 +55,5 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 # NOTE: This is a TOML literal string, so TOML preserves backslashes. The regex
 # receives `\\.` to match a literal dot.
 postprocessors = [
-  { pattern = 'https://github\.com/pyrlyn/crates/compare/[^)\s]*\.\.\.([^)\s]*)', replace = "https://github.com/pyrlyn/crates/releases/tag/${1}" },
+  { pattern = 'https://github\.com/pyrlyn/rust-crates/compare/[^)\s]*\.\.\.([^)\s]*)', replace = "https://github.com/pyrlyn/rust-crates/releases/tag/${1}" },
 ]
